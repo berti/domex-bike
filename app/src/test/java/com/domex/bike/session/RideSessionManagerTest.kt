@@ -9,13 +9,17 @@ import com.domex.bike.ble.SimulatedBikeClient
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.protocol.DomyosTelemetry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -371,6 +375,55 @@ class RideSessionManagerTest {
         assertEquals(2, manager.state.value.elapsedSeconds)
     }
 
+    @Test
+    fun disconnectAndStepResistance_updateStateAtomicallyBeforeClientCalls() = runTest {
+        val fakeClient = FakeBikeClient()
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime }
+        )
+
+        var disconnectObservedState: RideSessionState? = null
+        var resistanceObservedInCallback: Pair<Int, Int>? = null
+        fakeClient.onDisconnect = { disconnectObservedState = manager.state.value }
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+
+        fakeClient.onRequestResistance = { level ->
+            resistanceObservedInCallback = level to manager.state.value.targetResistance
+        }
+        manager.setResistance(4)
+        assertEquals(4 to 4, resistanceObservedInCallback)
+        fakeClient.onRequestResistance = null
+
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70, distanceKm = 1.0, calories = 10))
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70, distanceKm = 1.5, calories = 25))
+        runCurrent()
+        advanceTimeBy(2_000L)
+        runCurrent()
+
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                repeat(10) {
+                    launch { manager.stepResistance(+1) }
+                }
+            }
+        }
+        assertEquals(14, manager.state.value.targetResistance)
+
+        manager.disconnect()
+        assertEquals(ConnectionState.Disconnected, disconnectObservedState?.connectionState)
+        assertEquals(TimerStatus.IDLE, disconnectObservedState?.timerStatus)
+        assertEquals(0, disconnectObservedState?.elapsedSeconds)
+        assertEquals(0.0, disconnectObservedState?.sessionDistanceKm ?: -1.0, 0.01)
+        assertEquals(0, disconnectObservedState?.sessionCalories)
+    }
+
     private class FakeBikeClient : BikeClient {
         override val transportType: BikeTransportType = BikeTransportType.BLE
 
@@ -387,6 +440,8 @@ class RideSessionManagerTest {
         override val debugLogs: StateFlow<List<String>> = _debugLogs.asStateFlow()
 
         val requestedResistances: MutableList<Int> = mutableListOf()
+        var onDisconnect: (() -> Unit)? = null
+        var onRequestResistance: ((Int) -> Unit)? = null
         private var displayMetricsProvider: (() -> DisplayMetrics)? = null
         private var telemetrySequence: Long = 0L
 
@@ -420,11 +475,15 @@ class RideSessionManagerTest {
         override fun connectByAddress(name: String, address: String) = Unit
 
         override fun disconnect() {
+            onDisconnect?.invoke()
             _connectionState.value = ConnectionState.Disconnected
         }
 
         override fun requestResistance(level: Int) {
-            requestedResistances.add(level)
+            synchronized(requestedResistances) {
+                requestedResistances.add(level)
+            }
+            onRequestResistance?.invoke(level)
         }
 
         override fun setDisplayMetricsProvider(provider: () -> DisplayMetrics) {

@@ -80,25 +80,42 @@ class RideSessionManager(
     }
 
     fun disconnect() {
-        val client = activeClientSnapshot()
-        resetSessionTracking(clearTelemetry = true, resetResistance = true)
-        _state.update { it.copy(connectionState = ConnectionState.Disconnected) }
+        val client: BikeClient?
+        synchronized(stateLock) {
+            client = activeClient
+            resetSessionTrackingLocked(
+                clearTelemetry = true,
+                resetResistance = true,
+                connectionState = ConnectionState.Disconnected
+            )
+        }
         client?.disconnect()
     }
 
     fun stepResistance(delta: Int) {
-        setResistance(_state.value.targetResistance + delta)
+        val clamped: Int
+        val client: BikeClient?
+        synchronized(stateLock) {
+            clamped = (_state.value.targetResistance + delta)
+                .coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+            client = applyTargetResistanceLocked(clamped)
+        }
+        client?.requestResistance(clamped)
     }
 
     fun setResistance(level: Int) {
         val clamped = level.coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
         val client: BikeClient?
         synchronized(stateLock) {
-            lastManualResistanceChangeMillis = clockMillis()
-            client = activeClient
+            client = applyTargetResistanceLocked(clamped)
         }
-        _state.update { it.copy(targetResistance = clamped) }
         client?.requestResistance(clamped)
+    }
+
+    private fun applyTargetResistanceLocked(clamped: Int): BikeClient? {
+        lastManualResistanceChangeMillis = clockMillis()
+        _state.update { it.copy(targetResistance = clamped) }
+        return activeClient
     }
 
     override fun requestManualResistance(level: Int) {
@@ -405,6 +422,7 @@ class RideSessionManager(
             while (isActive) {
                 delay(TIMER_TICK_MS)
                 synchronized(stateLock) {
+                    if (!isActive) return@launch
                     val current = _state.value
                     if (current.connectionState !is ConnectionState.Connected || current.timerStatus != TimerStatus.RUNNING) {
                         timerJob = null
@@ -434,18 +452,31 @@ class RideSessionManager(
 
     private fun resetSessionTracking(clearTelemetry: Boolean, resetResistance: Boolean) {
         synchronized(stateLock) {
-            stopTimerLocked()
-            clearSessionFieldsLocked(resetResistance)
-            _state.update {
-                it.copy(
-                    telemetry = if (clearTelemetry) DomyosTelemetry() else it.telemetry,
-                    targetResistance = if (resetResistance) DomyosProtocol.MIN_RESISTANCE else it.targetResistance,
-                    elapsedSeconds = 0,
-                    sessionDistanceKm = 0.0,
-                    sessionCalories = 0,
-                    timerStatus = TimerStatus.IDLE
-                )
-            }
+            resetSessionTrackingLocked(
+                clearTelemetry = clearTelemetry,
+                resetResistance = resetResistance,
+                connectionState = _state.value.connectionState
+            )
+        }
+    }
+
+    private fun resetSessionTrackingLocked(
+        clearTelemetry: Boolean,
+        resetResistance: Boolean,
+        connectionState: ConnectionState
+    ) {
+        stopTimerLocked()
+        clearSessionFieldsLocked(resetResistance)
+        _state.update {
+            it.copy(
+                connectionState = connectionState,
+                telemetry = if (clearTelemetry) DomyosTelemetry() else it.telemetry,
+                targetResistance = if (resetResistance) DomyosProtocol.MIN_RESISTANCE else it.targetResistance,
+                elapsedSeconds = 0,
+                sessionDistanceKm = 0.0,
+                sessionCalories = 0,
+                timerStatus = TimerStatus.IDLE
+            )
         }
     }
 
