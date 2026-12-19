@@ -1,0 +1,281 @@
+package com.domex.bike.ui
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.ViewModelStore
+import com.domex.bike.ble.BikeClient
+import com.domex.bike.ble.BikeTransportType
+import com.domex.bike.ble.ConnectionState
+import com.domex.bike.ble.DisplayMetrics
+import com.domex.bike.ble.ScannedBike
+import com.domex.bike.ble.SimulatedBikeClient
+import com.domex.bike.prefs.LastBike
+import com.domex.bike.prefs.PrimaryStat
+import com.domex.bike.prefs.UserPreferencesRepository
+import com.domex.bike.protocol.DomyosTelemetry
+import com.domex.bike.session.RideSessionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RideViewModelTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var testDispatcher: TestDispatcher
+    private lateinit var viewModelStore: ViewModelStore
+    private lateinit var dataStoreScope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        testDispatcher = StandardTestDispatcher(TestCoroutineScheduler())
+        Dispatchers.setMain(testDispatcher)
+        viewModelStore = ViewModelStore()
+        dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            viewModelStore.clear()
+            dataStoreScope.coroutineContext[Job]?.cancelAndJoin()
+        }
+        Dispatchers.resetMain()
+    }
+
+    private fun createPreferencesRepository(): UserPreferencesRepository {
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = dataStoreScope,
+            produceFile = { File(tmp.newFolder(), "user_preferences.preferences_pb") }
+        )
+        return UserPreferencesRepository(dataStore)
+    }
+
+    private fun createViewModel(
+        sessionManager: RideSessionManager,
+        preferencesRepository: UserPreferencesRepository,
+        serviceActions: FakeRideServiceActions
+    ): RideViewModel {
+        val viewModel = RideViewModel(
+            sessionManager = sessionManager,
+            preferencesRepository = preferencesRepository,
+            serviceActions = serviceActions
+        )
+        viewModelStore.put("ride_vm", viewModel)
+        return viewModel
+    }
+
+    private fun TestScope.awaitUntil(predicate: () -> Boolean) {
+        val deadlineMillis = System.currentTimeMillis() + 5_000L
+        while (true) {
+            runCurrent()
+            if (predicate()) return
+            if (System.currentTimeMillis() > deadlineMillis) {
+                throw AssertionError("Timed out waiting for condition")
+            }
+            Thread.sleep(5L)
+        }
+    }
+
+    @Test
+    fun cyclePrimaryStat_advancesAndPersistsPreference() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        runCurrent()
+        assertEquals(PrimaryStat.CADENCE, viewModel.uiState.value.preferences.primaryStat)
+
+        viewModel.cyclePrimaryStat()
+        viewModel.cyclePrimaryStat()
+
+        awaitUntil { viewModel.uiState.value.preferences.primaryStat == PrimaryStat.DISTANCE }
+        assertEquals(PrimaryStat.DISTANCE, prefsRepo.preferences.first().primaryStat)
+    }
+
+    @Test
+    fun connectBle_invokesServiceAndPersistsLastBikeWhenConnected() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        val bike = ScannedBike("Domyos-Bike-3775", "11:22:33:44:55:66", -50)
+        viewModel.connectBle(bike)
+        runCurrent()
+
+        assertEquals(listOf(bike), serviceActions.connectedBikes)
+
+        fakeClient.emitConnection(ConnectionState.Connected(bike.name, bike.address))
+        val expectedLastBike = LastBike(bike.name, bike.address)
+
+        awaitUntil { viewModel.uiState.value.preferences.lastBike == expectedLastBike }
+        assertEquals(expectedLastBike, prefsRepo.preferences.first().lastBike)
+    }
+
+    @Test
+    fun connectDemo_doesNotOverwriteLastRealBike() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val realBike = LastBike("Domyos-Bike-3775", "11:22:33:44:55:66")
+        prefsRepo.setLastBike(realBike)
+
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        awaitUntil { viewModel.uiState.value.preferences.lastBike == realBike }
+
+        viewModel.connectDemo()
+        runCurrent()
+        assertEquals(1, serviceActions.demoConnectCalls)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(
+            "Expected Connected, got ${sessionManager.state.value.connectionState}",
+            sessionManager.state.value.connectionState is ConnectionState.Connected
+        )
+
+        assertEquals(realBike, prefsRepo.preferences.first().lastBike)
+        assertEquals(realBike, viewModel.uiState.value.preferences.lastBike)
+    }
+
+    @Test
+    fun disconnect_delegatesToServiceAction() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        viewModel.disconnect()
+        assertEquals(1, serviceActions.disconnectCalls)
+    }
+
+    private class FakeRideServiceActions(
+        private val sessionManager: RideSessionManager
+    ) : RideServiceActions {
+        val connectedBikes = mutableListOf<ScannedBike>()
+        val reconnectedBikes = mutableListOf<Pair<String, String>>()
+        var demoConnectCalls = 0
+        var disconnectCalls = 0
+
+        override fun startBleConnect(bike: ScannedBike) {
+            connectedBikes.add(bike)
+            sessionManager.connectBle(bike)
+        }
+
+        override fun startBleReconnect(name: String, address: String) {
+            reconnectedBikes.add(name to address)
+            sessionManager.connectBleByAddress(name, address)
+        }
+
+        override fun startDemo() {
+            demoConnectCalls++
+            sessionManager.connectDemo()
+        }
+
+        override fun disconnect() {
+            disconnectCalls++
+            sessionManager.disconnect()
+        }
+    }
+
+    private class FakeBikeClient : BikeClient {
+        override val transportType: BikeTransportType = BikeTransportType.BLE
+
+        private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+        override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+        private val _scannedDevices = MutableStateFlow<List<ScannedBike>>(emptyList())
+        override val scannedDevices: StateFlow<List<ScannedBike>> = _scannedDevices.asStateFlow()
+
+        private val _telemetry = MutableStateFlow(DomyosTelemetry())
+        override val telemetry: StateFlow<DomyosTelemetry> = _telemetry.asStateFlow()
+
+        private val _debugLogs = MutableStateFlow<List<String>>(emptyList())
+        override val debugLogs: StateFlow<List<String>> = _debugLogs.asStateFlow()
+
+        fun emitConnection(state: ConnectionState) {
+            _connectionState.value = state
+        }
+
+        override fun startScan(durationMillis: Long) {
+            _connectionState.value = ConnectionState.Scanning
+        }
+
+        override fun stopScan() {
+            if (_connectionState.value is ConnectionState.Scanning) {
+                _connectionState.value = ConnectionState.Disconnected
+            }
+        }
+
+        override fun connect(bike: ScannedBike) {
+            _connectionState.value = ConnectionState.Connecting(bike.name)
+        }
+
+        override fun connectByAddress(name: String, address: String) {
+            _connectionState.value = ConnectionState.Connecting(name)
+        }
+
+        override fun disconnect() {
+            _connectionState.value = ConnectionState.Disconnected
+        }
+
+        override fun requestResistance(level: Int) = Unit
+
+        override fun setDisplayMetricsProvider(provider: () -> DisplayMetrics) = Unit
+
+        override fun clearLogs() {
+            _debugLogs.value = emptyList()
+        }
+
+        override fun close() = Unit
+    }
+}
