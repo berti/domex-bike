@@ -177,17 +177,25 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         stopScanInternal()
         val generation = disconnectInternal(resetState = false, markUserDisconnected = false)
 
-        _connectionState.value = ConnectionState.Connecting(
-            deviceName = name,
-            attempt = 1,
-            maxAttempts = DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS
-        )
-        log("Preparing connection to $name ($address)...")
-
-        connectionJob = scope.launch {
-            delay(DomyosBleConfig.SCAN_STOP_SETTLE_MS)
-            if (shouldAbort(generation)) return@launch
-            runConnectionLoop(device, name, address, generation)
+        val scheduled = synchronized(stateLock) {
+            if (shouldAbort(generation)) {
+                false
+            } else {
+                _connectionState.value = ConnectionState.Connecting(
+                    deviceName = name,
+                    attempt = 1,
+                    maxAttempts = DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS
+                )
+                connectionJob = scope.launch {
+                    delay(DomyosBleConfig.SCAN_STOP_SETTLE_MS)
+                    if (shouldAbort(generation)) return@launch
+                    runConnectionLoop(device, name, address, generation)
+                }
+                true
+            }
+        }
+        if (scheduled) {
+            log("Preparing connection to $name ($address)...")
         }
     }
 
@@ -238,6 +246,9 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             connectionJob = null
             sessionToClose = activeSession
             activeSession = null
+            if (resetState) {
+                _connectionState.value = ConnectionState.Disconnected
+            }
         }
 
         pendingResistanceRequest.set(-1)
@@ -255,7 +266,6 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         }
 
         if (resetState) {
-            _connectionState.value = ConnectionState.Disconnected
             log("Disconnected")
         }
 
@@ -272,13 +282,17 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         var reachedConnected = false
 
         for (attempt in 1..DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS) {
-            if (shouldAbort(generation)) return
-
-            _connectionState.value = ConnectionState.Connecting(
-                deviceName = name,
-                attempt = attempt,
-                maxAttempts = DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS
-            )
+            if (!setStateIfCurrent(
+                    generation,
+                    ConnectionState.Connecting(
+                        deviceName = name,
+                        attempt = attempt,
+                        maxAttempts = DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS
+                    )
+                )
+            ) {
+                return
+            }
             log(
                 "Connecting to $name ($address) " +
                     "[attempt $attempt/${DomyosBleConfig.INITIAL_CONNECT_MAX_ATTEMPTS}]..."
@@ -313,8 +327,7 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         }
 
         if (!reachedConnected) {
-            if (!shouldAbort(generation)) {
-                _connectionState.value = ConnectionState.Error(lastError)
+            if (setStateIfCurrent(generation, ConnectionState.Error(lastError))) {
                 log("Giving up connecting to $name: $lastError")
             }
             return
@@ -333,13 +346,17 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         val maxAttempts = DomyosBleConfig.MID_RIDE_RECONNECT_MAX_ATTEMPTS
 
         while (attempt <= maxAttempts) {
-            if (shouldAbort(generation)) return
-
-            _connectionState.value = ConnectionState.Reconnecting(
-                deviceName = name,
-                attempt = attempt,
-                maxAttempts = maxAttempts
-            )
+            if (!setStateIfCurrent(
+                    generation,
+                    ConnectionState.Reconnecting(
+                        deviceName = name,
+                        attempt = attempt,
+                        maxAttempts = maxAttempts
+                    )
+                )
+            ) {
+                return
+            }
             log(
                 "Reconnecting to $name ($attempt/$maxAttempts) " +
                     "in ${DomyosBleConfig.MID_RIDE_RECONNECT_DELAY_MS}ms..."
@@ -375,9 +392,8 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             }
         }
 
-        if (!shouldAbort(generation)) {
-            val errorMsg = "Lost connection to $name after $maxAttempts reconnect attempts"
-            _connectionState.value = ConnectionState.Error(errorMsg)
+        val errorMsg = "Lost connection to $name after $maxAttempts reconnect attempts"
+        if (setStateIfCurrent(generation, ConnectionState.Error(errorMsg))) {
             log(errorMsg)
         }
     }
@@ -495,7 +511,9 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             session.notifyCharacteristic = notifyChar
 
             if (!isReconnect) {
-                _connectionState.value = ConnectionState.Initializing(name)
+                if (!setStateIfCurrent(generation, ConnectionState.Initializing(name))) {
+                    return AttemptResult.Cancelled
+                }
             }
             log("Enabling CCCD notifications...")
 
@@ -549,7 +567,9 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
                 )
             }
 
-            _connectionState.value = ConnectionState.Connected(name, address)
+            if (!setStateIfCurrent(generation, ConnectionState.Connected(name, address))) {
+                return AttemptResult.Cancelled
+            }
             log("Bike initialized and ready")
 
             val disconnectReason = runTelemetryPollingLoop(gatt, session)
@@ -719,11 +739,20 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         }
         val char = session.writeCharacteristic ?: return false
 
+        if (command.waitForResponse && !waitForAssemblerReady(session, command.label, verboseLog)) {
+            return false
+        }
+
         for ((index, chunk) in command.chunks.withIndex()) {
             if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
                 return false
             }
             val isLastChunk = index == command.chunks.lastIndex
+            if (index > 0 && isLastChunk && command.waitForResponse &&
+                !waitForAssemblerReady(session, command.label, verboseLog)
+            ) {
+                return false
+            }
             val writeDeferred = CompletableDeferred<Int>()
             session.pendingWriteDeferred = writeDeferred
             val responseDeferred = if (isLastChunk && command.waitForResponse) {
@@ -951,6 +980,55 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         }
     }
 
+    private suspend fun waitForAssemblerReady(
+        session: GattSession,
+        commandLabel: String,
+        verboseLog: Boolean
+    ): Boolean {
+        var waitedMs = 0L
+        while (waitedMs < INCOMPLETE_FRAME_WAIT_TIMEOUT_MS) {
+            if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
+                return false
+            }
+            val incomplete = synchronized(assemblerLock) {
+                packetAssembler.hasIncompletePacket
+            }
+            if (!incomplete) {
+                return true
+            }
+            if (delayOrDisconnect(INCOMPLETE_FRAME_POLL_STEP_MS, session)) {
+                return false
+            }
+            waitedMs += INCOMPLETE_FRAME_POLL_STEP_MS
+        }
+
+        if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
+            return false
+        }
+        val stillIncomplete = synchronized(assemblerLock) {
+            if (packetAssembler.hasIncompletePacket) {
+                packetAssembler.reset()
+                true
+            } else {
+                false
+            }
+        }
+        if (stillIncomplete && verboseLog) {
+            log("Cleared stale incomplete BLE frame before [$commandLabel]")
+        }
+        return true
+    }
+
+    private fun setStateIfCurrent(generation: Long, state: ConnectionState): Boolean =
+        synchronized(stateLock) {
+            if (shouldAbort(generation)) {
+                false
+            } else {
+                _connectionState.value = state
+                true
+            }
+        }
+
     private fun shouldAbort(generation: Long): Boolean =
         closed || userDisconnected || sessionGeneration.get() != generation
 
@@ -1078,6 +1156,8 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         private const val DESCRIPTOR_WRITE_TIMEOUT_MS = 2_000L
         private const val DISPLAY_UPDATE_TICK_INTERVAL = 4
         private const val MAX_INCOMPLETE_FRAME_TICKS = 3
+        private const val INCOMPLETE_FRAME_WAIT_TIMEOUT_MS = 200L
+        private const val INCOMPLETE_FRAME_POLL_STEP_MS = 20L
         private const val INIT_CONSOLE_START_LABEL = "initConsoleStart"
         private const val GATT_DISCONNECTED_EARLY = -1
     }

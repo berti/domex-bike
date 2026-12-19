@@ -54,4 +54,26 @@ class BleResponseMatcherTest {
         val next = matcher.armForResponse()
         assertFalse(next.isCompleted)
     }
+
+    @Test
+    fun strayNonHeaderTailChunkAfterPrefixTimeout_doesNotSatisfyArmedWaiter() = runTest {
+        val matcher = BleResponseMatcher()
+        val waiter = matcher.armForResponse()
+        val strayTail = byteArrayOf(0x01, 0x02, 0x03, 0x04, 0x05, 0x06)
+        matcher.onNotificationChunk(strayTail, assembledPacket = strayTail)
+        assertFalse(waiter.isCompleted)
+
+        val ack = byteArrayOf(0xF0.toByte(), 0xAC.toByte(), 0x9C.toByte())
+        matcher.onNotificationChunk(ack, assembledPacket = ack)
+        assertTrue(waiter.isCompleted)
+        assertArrayEquals(ack, waiter.await())
+    }
+
+    @Test
+    fun emptyAssembledPacket_doesNotSatisfyArmedWaiter() = runTest {
+        val matcher = BleResponseMatcher()
+        val waiter = matcher.armForResponse()
+        matcher.onNotificationChunk(ByteArray(0), assembledPacket = ByteArray(0))
+        assertFalse(waiter.isCompleted)
+    }
 }
