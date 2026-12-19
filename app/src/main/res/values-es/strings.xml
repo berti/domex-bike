@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Domex Bike</string>
+
+    <!-- Connect Screen -->
+    <string name="connect_title">Conectar bicicleta</string>
+    <string name="connect_subtitle">Empareja tu bicicleta Domyos E-Seat por Bluetooth Low Energy.</string>
+    <string name="permission_ble_title">Permiso de Bluetooth necesario</string>
+    <string name="permission_ble_message">Domex Bike necesita permisos de Bluetooth para buscar y controlar tu bicicleta estática Domyos. Nunca se rastrea tu ubicación.</string>
+    <string name="action_grant_permissions">Conceder permisos</string>
+    <string name="last_bike_title">Última bicicleta</string>
+    <string name="action_connect">Conectar</string>
+    <string name="action_scan_bikes">Buscar bicicletas Domyos</string>
+    <string name="action_stop_scan">Detener búsqueda</string>
+    <string name="discovered_bikes_title">Bicicletas encontradas</string>
+    <string name="scanning_bikes">Buscando bicicletas Domyos cercanas…</string>
+    <string name="no_bikes_found">Aún no se han encontrado bicicletas Domyos. Asegúrate de que la consola esté encendida.</string>
+    <string name="bike_rssi_dbm">%1$d dBm</string>
+    <string name="demo_bike_title">Bicicleta Demo (Simulada)</string>
+    <string name="demo_bike_subtitle">Bicicleta Domyos virtual para pruebas sin conexión y en emulador.</string>
+    <string name="action_connect_demo">Iniciar sesión Demo</string>
+    <string name="error_connection_title">Error de conexión</string>
+    <string name="action_retry">Reintentar</string>
+
+    <!-- Connecting & Reconnecting Status -->
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_connecting_attempt">Conectando (intento %1$d/%2$d)…</string>
+    <string name="status_initializing">Inicializando consola…</string>
+    <string name="status_reconnecting">Reconectando…</string>
+    <string name="status_reconnecting_attempt">Reconectando (%1$d/%2$d)…</string>
+    <string name="reconnecting_banner">Reconectando con %1$s (%2$d/%3$d)…</string>
+    <string name="action_cancel">Cancelar</string>
+
+    <!-- Ride Screen & Controls -->
+    <string name="status_connected">Conectada</string>
+    <string name="status_riding">Pedaleando</string>
+    <string name="status_idle">Lista</string>
+    <string name="badge_auto_paused">PAUSA AUTO</string>
+    <string name="badge_paused">EN PAUSA</string>
+    <string name="action_settings">Ajustes</string>
+    <string name="action_disconnect">Desconectar</string>
+    <string name="action_switch_bike">Cambiar bici</string>
+    <string name="action_more_options">Más opciones</string>
+    <string name="action_start">Iniciar</string>
+    <string name="action_pause">Pausar</string>
+    <string name="action_resume">Reanudar</string>
+    <string name="action_reset">Reiniciar</string>
+    <string name="label_resistance">Resistencia</string>
+    <string name="resistance_level_of_max">Niv. %1$d/%2$d</string>
+    <string name="resistance_bike_adjusting">Bici: %1$d → %2$d</string>
+    <string name="cd_decrease_resistance">Reducir resistencia</string>
+    <string name="cd_increase_resistance">Aumentar resistencia</string>
+    <string name="hint_tap_to_cycle">Toca para cambiar</string>
+    <string name="page_ride">Sesión</string>
+    <string name="page_stats">Datos</string>
+
+    <!-- Stats & Units -->
+    <string name="stat_total_time">Tiempo total</string>
+    <string name="stat_cadence">Cadencia</string>
+    <string name="stat_speed">Velocidad</string>
+    <string name="stat_distance">Distancia</string>
+    <string name="stat_calories">Calorías</string>
+    <string name="stat_heart_rate">Frec. cardíaca</string>
+    <string name="stat_power">Potencia est.</string>
+    <string name="unit_rpm">RPM</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_mph">mph</string>
+    <string name="unit_km">km</string>
+    <string name="unit_mi">mi</string>
+    <string name="unit_kcal">kcal</string>
+    <string name="unit_bpm">lpm</string>
+    <string name="unit_watts">W</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_reset_title">¿Reiniciar la sesión?</string>
+    <string name="dialog_reset_message">Se pondrán a cero el tiempo transcurrido, la distancia y las calorías.</string>
+    <string name="action_confirm_reset">Reiniciar</string>
+
+    <!-- Foreground Service Notification -->
+    <string name="notification_channel_name">Sesión de entrenamiento</string>
+    <string name="notification_channel_description">Mantiene conectada tu bicicleta Domyos y registra las métricas en segundo plano.</string>
+    <string name="notification_title_default">Domex Bike</string>
+    <string name="notification_status_riding">Pedaleando</string>
+    <string name="notification_status_auto_paused">Pausa automática</string>
+    <string name="notification_status_paused">En pausa</string>
+    <string name="notification_status_idle">Lista</string>
+    <string name="notification_status_connecting">Conectando…</string>
+    <string name="notification_status_initializing">Inicializando…</string>
+    <string name="notification_status_reconnecting">Reconectando…</string>
+    <string name="notification_action_disconnect">Desconectar</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Ajustes</string>
+    <string name="cd_back">Volver</string>
+    <string name="settings_section_appearance">Apariencia</string>
+    <string name="settings_theme_label">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_light">Claro</string>
+    <string name="settings_language_label">Idioma</string>
+    <string name="language_system">Sistema</string>
+    <string name="language_english">English</string>
+    <string name="language_spanish">Español</string>
+    <string name="language_german">Deutsch</string>
+    <string name="settings_section_ride">Preferencias de sesión</string>
+    <string name="settings_units_label">Unidades</string>
+    <string name="units_metric">Métrico (km/h, km)</string>
+    <string name="units_imperial">Imperial (mph, mi)</string>
+    <string name="settings_primary_stat_label">Métrica principal</string>
+    <string name="settings_section_diagnostics">Diagnóstico</string>
+    <string name="settings_ble_logs">Registro BLE</string>
+    <string name="settings_ble_logs_empty">Aún no hay eventos BLE registrados.</string>
+    <string name="action_clear">Limpiar</string>
+    <string name="settings_section_demo">Controles de bici Demo</string>
+    <string name="demo_pedaling_label">Pedaleo simulado</string>
+    <string name="demo_console_start">Botón Start consola</string>
+    <string name="demo_console_stop">Botón Stop consola</string>
+    <string name="demo_simulate_drop">Simular caída de conexión</string>
+</resources>
