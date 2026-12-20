@@ -1,0 +1,765 @@
+package com.domex.bike.ui.ride
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.domex.bike.R
+import com.domex.bike.ble.ConnectionState
+import com.domex.bike.session.TimerStatus
+import com.domex.bike.ui.MainUiState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RideScreen(
+    uiState: MainUiState,
+    layoutMode: RideLayoutMode,
+    onStepResistance: (Int) -> Unit,
+    onSetResistance: (Int) -> Unit,
+    onCyclePrimaryStat: () -> Unit,
+    onTogglePause: () -> Unit,
+    onResetSession: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onDisconnect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val session = uiState.session
+    val connectionState = session.connectionState
+    val isReconnecting = connectionState is ConnectionState.Reconnecting
+    val controlsEnabled = connectionState is ConnectionState.Connected
+    val bikeName = when (connectionState) {
+        is ConnectionState.Connected -> connectionState.deviceName
+        is ConnectionState.Reconnecting -> connectionState.deviceName
+        else -> stringResource(R.string.app_name)
+    }
+    val compactTopBar = layoutMode == RideLayoutMode.LANDSCAPE_PHONE
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                expandedHeight = if (compactTopBar) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ConnectionStatusDot(isReconnecting = isReconnecting)
+                        Text(
+                            text = bikeName,
+                            style = if (compactTopBar) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        PausedStatusBadge(timerStatus = session.timerStatus)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.action_settings)
+                        )
+                    }
+                    if (layoutMode == RideLayoutMode.PORTRAIT_PHONE) {
+                        IconButton(onClick = onDisconnect) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = stringResource(R.string.action_disconnect)
+                            )
+                        }
+                    } else {
+                        TextButton(onClick = onDisconnect) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_disconnect),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (connectionState is ConnectionState.Reconnecting) {
+                ReconnectingBanner(
+                    attempt = connectionState.attempt,
+                    maxAttempts = connectionState.maxAttempts
+                )
+            }
+
+            when (layoutMode) {
+                RideLayoutMode.PORTRAIT_PHONE -> PortraitPhoneRideLayout(
+                    uiState = uiState,
+                    controlsEnabled = controlsEnabled,
+                    onStepResistance = onStepResistance,
+                    onSetResistance = onSetResistance,
+                    onCyclePrimaryStat = onCyclePrimaryStat,
+                    onTogglePause = onTogglePause,
+                    onResetSession = onResetSession,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+
+                RideLayoutMode.LANDSCAPE_PHONE -> LandscapePhoneRideLayout(
+                    uiState = uiState,
+                    controlsEnabled = controlsEnabled,
+                    onStepResistance = onStepResistance,
+                    onSetResistance = onSetResistance,
+                    onCyclePrimaryStat = onCyclePrimaryStat,
+                    onTogglePause = onTogglePause,
+                    onResetSession = onResetSession,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+
+                RideLayoutMode.TABLET -> TabletRideLayout(
+                    uiState = uiState,
+                    controlsEnabled = controlsEnabled,
+                    onStepResistance = onStepResistance,
+                    onSetResistance = onSetResistance,
+                    onCyclePrimaryStat = onCyclePrimaryStat,
+                    onTogglePause = onTogglePause,
+                    onResetSession = onResetSession,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectionStatusDot(isReconnecting: Boolean) {
+    val dotAlpha = if (isReconnecting) {
+        val transition = rememberInfiniteTransition(label = "reconnectingDot")
+        val alpha by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 650),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dotAlpha"
+        )
+        alpha
+    } else {
+        1f
+    }
+
+    Box(
+        modifier = Modifier
+            .size(10.dp)
+            .alpha(dotAlpha)
+            .clip(CircleShape)
+            .background(
+                if (isReconnecting) {
+                    MaterialTheme.colorScheme.tertiary
+                } else {
+                    MaterialTheme.colorScheme.secondary
+                }
+            )
+    )
+}
+
+@Composable
+private fun PausedStatusBadge(timerStatus: TimerStatus) {
+    val badgeTextRes = when (timerStatus) {
+        TimerStatus.AUTO_PAUSED -> R.string.badge_auto_paused
+        TimerStatus.MANUAL_PAUSED -> R.string.badge_paused
+        TimerStatus.IDLE,
+        TimerStatus.RUNNING -> null
+    } ?: return
+
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ) {
+        Text(
+            text = stringResource(badgeTextRes),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun ReconnectingBanner(
+    attempt: Int,
+    maxAttempts: Int
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            Text(
+                text = stringResource(
+                    R.string.status_reconnecting_attempt,
+                    attempt,
+                    maxAttempts
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortraitPhoneRideLayout(
+    uiState: MainUiState,
+    controlsEnabled: Boolean,
+    onStepResistance: (Int) -> Unit,
+    onSetResistance: (Int) -> Unit,
+    onCyclePrimaryStat: () -> Unit,
+    onTogglePause: () -> Unit,
+    onResetSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val session = uiState.session
+    val units = uiState.preferences.unitSystem
+    val pagerState = rememberPagerState(pageCount = { 2 })
+
+    Column(modifier = modifier) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) { page ->
+            when (page) {
+                0 -> {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        val useScrollFallback = maxHeight < 500.dp
+                        val contentModifier = if (useScrollFallback) {
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Column(
+                            modifier = contentModifier,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (useScrollFallback) {
+                                            Modifier.height(132.dp)
+                                        } else {
+                                            Modifier.weight(0.32f)
+                                        }
+                                    ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                PrimaryStatCard(
+                                    primaryStat = uiState.preferences.primaryStat,
+                                    session = session,
+                                    unitSystem = units,
+                                    onCyclePrimaryStat = onCyclePrimaryStat,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                                TimeStatCard(
+                                    elapsedSeconds = session.elapsedSeconds,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            }
+
+                            ResistanceControlCard(
+                                targetResistance = session.targetResistance,
+                                reportedResistance = session.telemetry.resistance,
+                                enabled = controlsEnabled,
+                                horizontalControls = false,
+                                onStepResistance = onStepResistance,
+                                onSetResistance = onSetResistance,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (useScrollFallback) {
+                                            Modifier.height(360.dp)
+                                        } else {
+                                            Modifier.weight(0.68f)
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val canFillRows = maxHeight >= 416.dp
+                            FullStatsGrid(
+                                session = session,
+                                unitSystem = units,
+                                columns = 2,
+                                includeTime = true,
+                                fillRows = canFillRows,
+                                modifier = if (canFillRows) {
+                                    Modifier.fillMaxSize()
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState())
+                                }
+                            )
+                        }
+                        SessionControlsRow(
+                            timerStatus = session.timerStatus,
+                            elapsedSeconds = session.elapsedSeconds,
+                            onTogglePause = onTogglePause,
+                            onResetSession = onResetSession,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        PagerDotsIndicator(
+            pageCount = 2,
+            currentPage = pagerState.currentPage,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun LandscapePhoneRideLayout(
+    uiState: MainUiState,
+    controlsEnabled: Boolean,
+    onStepResistance: (Int) -> Unit,
+    onSetResistance: (Int) -> Unit,
+    onCyclePrimaryStat: () -> Unit,
+    onTogglePause: () -> Unit,
+    onResetSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val session = uiState.session
+    val units = uiState.preferences.unitSystem
+    val pagerState = rememberPagerState(pageCount = { 2 })
+
+    Column(modifier = modifier) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) { page ->
+            when (page) {
+                0 -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ResistanceControlCard(
+                            targetResistance = session.targetResistance,
+                            reportedResistance = session.telemetry.resistance,
+                            enabled = controlsEnabled,
+                            horizontalControls = true,
+                            onStepResistance = onStepResistance,
+                            onSetResistance = onSetResistance,
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .fillMaxHeight()
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(0.42f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PrimaryStatCard(
+                                primaryStat = uiState.preferences.primaryStat,
+                                session = session,
+                                unitSystem = units,
+                                onCyclePrimaryStat = onCyclePrimaryStat,
+                                compact = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
+                            TimeStatCard(
+                                elapsedSeconds = session.elapsedSeconds,
+                                compact = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        FullStatsGrid(
+                            session = session,
+                            unitSystem = units,
+                            columns = 4,
+                            includeTime = true,
+                            compact = true,
+                            fillRows = true,
+                            controlsSlot = { slotModifier ->
+                                SessionControlsRow(
+                                    timerStatus = session.timerStatus,
+                                    elapsedSeconds = session.elapsedSeconds,
+                                    onTogglePause = onTogglePause,
+                                    onResetSession = onResetSession,
+                                    stacked = true,
+                                    modifier = slotModifier
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+        }
+
+        PagerDotsIndicator(
+            pageCount = 2,
+            currentPage = pagerState.currentPage,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun TabletRideLayout(
+    uiState: MainUiState,
+    controlsEnabled: Boolean,
+    onStepResistance: (Int) -> Unit,
+    onSetResistance: (Int) -> Unit,
+    onCyclePrimaryStat: () -> Unit,
+    onTogglePause: () -> Unit,
+    onResetSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val session = uiState.session
+    val units = uiState.preferences.unitSystem
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        val isPortraitTablet = maxHeight > maxWidth
+
+        if (isPortraitTablet) {
+            val horizontalResistance = maxHeight < 820.dp
+            val useScrollFallback = maxHeight < 620.dp
+            val columnModifier = if (useScrollFallback) {
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxSize()
+            }
+
+            Column(
+                modifier = columnModifier,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 128.dp, max = 160.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    PrimaryStatCard(
+                        primaryStat = uiState.preferences.primaryStat,
+                        session = session,
+                        unitSystem = units,
+                        onCyclePrimaryStat = onCyclePrimaryStat,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    TimeStatCard(
+                        elapsedSeconds = session.elapsedSeconds,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+
+                ResistanceControlCard(
+                    targetResistance = session.targetResistance,
+                    reportedResistance = session.telemetry.resistance,
+                    enabled = controlsEnabled,
+                    horizontalControls = horizontalResistance,
+                    onStepResistance = onStepResistance,
+                    onSetResistance = onSetResistance,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (useScrollFallback) {
+                                Modifier.height(if (horizontalResistance) 220.dp else 360.dp)
+                            } else {
+                                Modifier.weight(1f)
+                            }
+                        )
+                )
+
+                FullStatsGrid(
+                    session = session,
+                    unitSystem = units,
+                    columns = 3,
+                    includeTime = false,
+                    excludedStat = uiState.preferences.primaryStat,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                SessionControlsRow(
+                    timerStatus = session.timerStatus,
+                    elapsedSeconds = session.elapsedSeconds,
+                    onTogglePause = onTogglePause,
+                    onResetSession = onResetSession,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                ResistanceControlCard(
+                    targetResistance = session.targetResistance,
+                    reportedResistance = session.telemetry.resistance,
+                    enabled = controlsEnabled,
+                    horizontalControls = false,
+                    onStepResistance = onStepResistance,
+                    onSetResistance = onSetResistance,
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 124.dp, max = 164.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        PrimaryStatCard(
+                            primaryStat = uiState.preferences.primaryStat,
+                            session = session,
+                            unitSystem = units,
+                            onCyclePrimaryStat = onCyclePrimaryStat,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        TimeStatCard(
+                            elapsedSeconds = session.elapsedSeconds,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        val canFillRows = maxHeight >= 200.dp
+                        FullStatsGrid(
+                            session = session,
+                            unitSystem = units,
+                            columns = 3,
+                            includeTime = false,
+                            excludedStat = uiState.preferences.primaryStat,
+                            fillRows = canFillRows,
+                            modifier = if (canFillRows) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                            }
+                        )
+                    }
+
+                    SessionControlsRow(
+                        timerStatus = session.timerStatus,
+                        elapsedSeconds = session.elapsedSeconds,
+                        onTogglePause = onTogglePause,
+                        onResetSession = onResetSession,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PagerDotsIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier
+) {
+    val pageLabel = stringResource(
+        if (currentPage == 0) R.string.page_ride else R.string.page_stats
+    )
+    Row(
+        modifier = modifier.semantics { contentDescription = pageLabel },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(pageCount) { index ->
+            val selected = index == currentPage
+            val width by animateDpAsState(
+                targetValue = if (selected) 24.dp else 8.dp,
+                label = "pagerDotWidth"
+            )
+            val color by animateColorAsState(
+                targetValue = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                },
+                label = "pagerDotColor"
+            )
+            Box(
+                modifier = Modifier
+                    .height(8.dp)
+                    .width(width)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
