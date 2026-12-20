@@ -2,12 +2,14 @@ package com.domex.bike.ui.ride
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -102,10 +105,11 @@ fun PrimaryStatCard(
     unitSystem: UnitSystem,
     onCyclePrimaryStat: () -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    @Suppress("UNUSED_PARAMETER") compact: Boolean = false
 ) {
     val stat = statDisplayFor(primaryStat, session, unitSystem)
     val tapHint = stringResource(R.string.hint_tap_to_cycle)
+    val unitText = stat.unitRes?.let { stringResource(it) }
 
     Card(
         onClick = onCyclePrimaryStat,
@@ -121,31 +125,23 @@ fun PrimaryStatCard(
             }
         }
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
-        ) {
-            val wideCard = maxWidth >= 180.dp
-            val valueFontSize = when {
-                compact && wideCard -> 36.sp
-                compact -> 30.sp
-                wideCard -> 44.sp
-                stat.value.length >= 4 -> 32.sp
-                else -> 38.sp
-            }
-            val unitStyle = if (wideCard) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.labelLarge
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val sizing = computeStatTextSizing(
+                cardWidthDp = maxWidth.value,
+                cardHeightDp = maxHeight.value,
+                fontScale = LocalDensity.current.fontScale,
+                valueText = stat.value,
+                unitText = unitText,
+                emphasized = true
+            )
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .padding(
+                        horizontal = sizing.horizontalPaddingDp.dp,
+                        vertical = sizing.verticalPaddingDp.dp
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -154,7 +150,10 @@ fun PrimaryStatCard(
                 ) {
                     Text(
                         text = stringResource(stat.labelRes).uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = sizing.titleSp.sp,
+                            lineHeight = (sizing.titleSp * 1.25f).sp
+                        ),
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -168,42 +167,43 @@ fun PrimaryStatCard(
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(
-                        text = stat.value,
-                        style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium)
-                            .copy(
-                                fontSize = valueFontSize,
-                                lineHeight = valueFontSize * 1.1f,
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stat.value,
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontSize = sizing.valueSp.sp,
+                                lineHeight = (sizing.valueSp * 1.04f).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1
-                    )
-                    if (stat.unitRes != null) {
-                        Text(
-                            text = stringResource(stat.unitRes),
-                            style = unitStyle,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = if (compact) 4.dp else 5.dp)
+                            softWrap = false
                         )
+                        if (unitText != null) {
+                            Text(
+                                text = unitText,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = sizing.unitSp.sp,
+                                    lineHeight = (sizing.unitSp * 1.15f).sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(bottom = (sizing.valueSp * 0.08f).dp)
+                            )
+                        }
                     }
-                }
-
-                if (!compact) {
-                    Text(
-                        text = tapHint,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -214,10 +214,9 @@ fun PrimaryStatCard(
 fun TimeStatCard(
     elapsedSeconds: Int,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    @Suppress("UNUSED_PARAMETER") compact: Boolean = false
 ) {
     val formatted = UnitFormatter.formatElapsed(elapsedSeconds)
-    val isLongDuration = formatted.length > 5
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -227,53 +226,53 @@ fun TimeStatCard(
         ),
         modifier = modifier
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp)
-        ) {
-            val wideCard = maxWidth >= 180.dp
-            val fontSize = when {
-                isLongDuration && compact && !wideCard -> 24.sp
-                isLongDuration && compact -> 28.sp
-                isLongDuration && wideCard -> 36.sp
-                isLongDuration -> 28.sp
-                compact && wideCard -> 36.sp
-                compact -> 32.sp
-                wideCard -> 44.sp
-                else -> 36.sp
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val sizing = computeStatTextSizing(
+                cardWidthDp = maxWidth.value,
+                cardHeightDp = maxHeight.value,
+                fontScale = LocalDensity.current.fontScale,
+                valueText = formatted,
+                unitText = null,
+                emphasized = true
+            )
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .padding(
+                        horizontal = sizing.horizontalPaddingDp.dp,
+                        vertical = sizing.verticalPaddingDp.dp
+                    )
             ) {
                 Text(
                     text = stringResource(R.string.stat_total_time).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = sizing.titleSp.sp,
+                        lineHeight = (sizing.titleSp * 1.25f).sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = formatted,
-                    style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium)
-                        .copy(
-                            fontSize = fontSize,
-                            lineHeight = fontSize * 1.1f,
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = formatted,
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontSize = sizing.valueSp.sp,
+                            lineHeight = (sizing.valueSp * 1.04f).sp,
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-
-                if (!compact) {
-                    Spacer(modifier = Modifier.height(14.dp))
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
@@ -345,7 +344,6 @@ fun FullStatsGrid(
                     when (cell) {
                         is GridCell.Metric -> MetricTileCard(
                             stat = cell.display,
-                            compact = compact,
                             modifier = cellModifier
                         )
 
@@ -365,9 +363,10 @@ private sealed interface GridCell {
 @Composable
 private fun MetricTileCard(
     stat: StatDisplay,
-    compact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val unitText = stat.unitRes?.let { stringResource(it) }
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -376,50 +375,72 @@ private fun MetricTileCard(
         ),
         modifier = modifier
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 10.dp else 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = stringResource(stat.labelRes).uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val sizing = computeStatTextSizing(
+                cardWidthDp = maxWidth.value,
+                cardHeightDp = maxHeight.value,
+                fontScale = LocalDensity.current.fontScale,
+                valueText = stat.value,
+                unitText = unitText,
+                emphasized = false
             )
 
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val isLongTime = stat.value.length > 5 && stat.unitRes == null
-                Text(
-                    text = stat.value,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = when {
-                            isLongTime && compact -> 20.sp
-                            isLongTime -> 24.sp
-                            compact -> 24.sp
-                            else -> 28.sp
-                        },
-                        lineHeight = if (compact) 28.sp else 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                if (stat.unitRes != null) {
-                    Text(
-                        text = stringResource(stat.unitRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.padding(bottom = 3.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        horizontal = sizing.horizontalPaddingDp.dp,
+                        vertical = sizing.verticalPaddingDp.dp
                     )
+            ) {
+                Text(
+                    text = stringResource(stat.labelRes).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = sizing.titleSp.sp,
+                        lineHeight = (sizing.titleSp * 1.25f).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stat.value,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = sizing.valueSp.sp,
+                                lineHeight = (sizing.valueSp * 1.04f).sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (unitText != null) {
+                            Text(
+                                text = unitText,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = sizing.unitSp.sp,
+                                    lineHeight = (sizing.unitSp * 1.15f).sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(bottom = (sizing.valueSp * 0.08f).dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -456,56 +477,67 @@ fun SessionControlsRow(
     }
 
     if (stacked) {
-        Column(
-            modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = onTogglePause,
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-            ) {
-                Icon(
-                    imageVector = primaryIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = stringResource(primaryLabelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        BoxWithConstraints(modifier = modifier) {
+            val roomy = maxHeight >= 130.dp && maxWidth >= 150.dp
+            val buttonTextStyle = if (roomy) {
+                MaterialTheme.typography.titleMedium
+            } else {
+                MaterialTheme.typography.labelLarge
             }
-            OutlinedButton(
-                onClick = onResetClick,
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
+            val iconSize = if (roomy) 20.dp else 18.dp
+            val iconGap = if (roomy) 6.dp else 4.dp
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.RestartAlt,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = stringResource(R.string.action_reset),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Button(
+                    onClick = onTogglePause,
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = primaryIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Spacer(modifier = Modifier.width(iconGap))
+                    Text(
+                        text = stringResource(primaryLabelRes),
+                        style = buttonTextStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onResetClick,
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(iconSize)
+                    )
+                    Spacer(modifier = Modifier.width(iconGap))
+                    Text(
+                        text = stringResource(R.string.action_reset),
+                        style = buttonTextStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     } else {
