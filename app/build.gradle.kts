@@ -18,8 +18,33 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseKeystorePath = System.getenv("DOMEX_KEYSTORE_PATH").orEmpty()
+    val releaseKeystorePassword = System.getenv("DOMEX_KEYSTORE_PASSWORD").orEmpty()
+    val releaseKeyAlias = System.getenv("DOMEX_KEY_ALIAS").orEmpty()
+    val releaseKeyPassword = System.getenv("DOMEX_KEY_PASSWORD").orEmpty()
+    val hasReleaseSigning = listOf(
+        releaseKeystorePath,
+        releaseKeystorePassword,
+        releaseKeyAlias,
+        releaseKeyPassword,
+    ).all { it.isNotEmpty() }
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
