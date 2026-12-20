@@ -106,6 +106,12 @@ class RideSizingTest {
         val maxMmSs = computeStatTextSizing(184f, 165f, 1f, "59:59", null, emphasized = false)
         assertEquals(zeroTime, midTime)
         assertEquals(midTime, maxMmSs)
+
+        val singleDigitDecimal = computeStatTextSizing(184f, 165f, 1f, "9.9", "km/h", emphasized = false)
+        val doubleDigitDecimal = computeStatTextSizing(184f, 165f, 1f, "26.4", "km/h", emphasized = false)
+        val maxTwoDigitDecimal = computeStatTextSizing(184f, 165f, 1f, "99.9", "km/h", emphasized = false)
+        assertEquals(singleDigitDecimal, doubleDigitDecimal)
+        assertEquals(doubleDigitDecimal, maxTwoDigitDecimal)
     }
 
     @Test
@@ -121,10 +127,14 @@ class RideSizingTest {
             Triple(184f, "1:23:45", null),
             Triple(156f, "128.4", "km/h"),
             Triple(156f, "120", "U/min"),
-            Triple(156f, "999.9", "km")
+            Triple(156f, "999.9", "km"),
+            Triple(120f, "128.4", "km/h"),
+            Triple(110f, "120", "U/min"),
+            Triple(100f, "128.4", "km/h")
         )
         cases.forEach { (widthDp, value, unit) ->
-            val sizing = computeStatTextSizing(widthDp, 120f, 1f, value, unit, emphasized = false)
+            val heightDp = if (widthDp <= 100f) 64f else 100f
+            val sizing = computeStatTextSizing(widthDp, heightDp, 1f, value, unit, emphasized = false)
             val renderedWidth = estimatedRenderedLineWidthDp(sizing, 1f, value, unit)
             val innerWidth = widthDp - 2f * sizing.horizontalPaddingDp
             assertTrue(
@@ -163,15 +173,66 @@ class RideSizingTest {
             )
         }
 
-        listOf(1.0f, 1.5f, 2.0f).forEach { fontScale ->
-            val horiz = computeResistanceSizing(510f, 295f, horizontalControls = true, fontScale = fontScale)
-            assertTrue("horiz fontScale=$fontScale readoutDp=${horiz.readoutSp * fontScale}", horiz.readoutSp * fontScale <= 128f)
-            assertTrue("horiz fontScale=$fontScale readoutDp=${horiz.readoutSp * fontScale}", horiz.readoutSp * fontScale >= 42f)
+        listOf(1.0f, 1.3f, 1.5f, 2.0f).forEach { fontScale ->
+            listOf(295f, 236f).forEach { heightDp ->
+                val horiz = computeResistanceSizing(510f, heightDp, horizontalControls = true, fontScale = fontScale)
+                val labelH = horiz.labelSp * fontScale * 1.25f
+                val endLabelH = horiz.endLabelSp * fontScale * 1.25f
+                val fixedChromeH = 24f + 16f + labelH + 50f + endLabelH
+                val middleRowH = heightDp - fixedChromeH
+                val readoutBlockH = horiz.readoutSp * fontScale * 1.04f + horiz.hintHeightDp
+                assertTrue(
+                    "horiz h=$heightDp fontScale=$fontScale: readoutBlockH=$readoutBlockH > middleRowH=$middleRowH",
+                    readoutBlockH <= middleRowH
+                )
+                assertTrue(
+                    "horiz h=$heightDp fontScale=$fontScale: hintLineH > hintHeightDp",
+                    horiz.hintSp * fontScale * 1.25f <= horiz.hintHeightDp
+                )
+            }
 
-            val vert = computeResistanceSizing(380f, 520f, horizontalControls = false, fontScale = fontScale)
-            assertTrue("vert fontScale=$fontScale readoutDp=${vert.readoutSp * fontScale}", vert.readoutSp * fontScale <= 156f)
-            assertTrue("vert fontScale=$fontScale readoutDp=${vert.readoutSp * fontScale}", vert.readoutSp * fontScale >= 52f)
+            listOf(520f, 351f).forEach { heightDp ->
+                val vert = computeResistanceSizing(380f, heightDp, horizontalControls = false, fontScale = fontScale)
+                val labelH = vert.labelSp * fontScale * 1.25f
+                val endLabelH = vert.endLabelSp * fontScale * 1.25f
+                val fixedChromeH = 36f + 36f + labelH + 50f + endLabelH
+                val readoutBandH = (heightDp - fixedChromeH) * 0.42f
+                val readoutBlockH = vert.readoutSp * fontScale * 1.04f + vert.hintHeightDp
+                assertTrue(
+                    "vert h=$heightDp fontScale=$fontScale: readoutBlockH=$readoutBlockH > readoutBandH=$readoutBandH",
+                    readoutBlockH <= readoutBandH
+                )
+                assertTrue(
+                    "vert h=$heightDp fontScale=$fontScale: hintLineH > hintHeightDp",
+                    vert.hintSp * fontScale * 1.25f <= vert.hintHeightDp
+                )
+            }
         }
+    }
+
+    @Test
+    fun sessionControlsSizing_fitsGermanResetLabelAcrossWidthsAndFontScales() {
+        val longestLabelChars = "Zurücksetzen".length
+        listOf(
+            Triple(150f, 140f, 1.0f),
+            Triple(158f, 150f, 1.0f),
+            Triple(184f, 115f, 1.5f),
+            Triple(184f, 115f, 2.0f),
+            Triple(205f, 190f, 1.0f)
+        ).forEach { (w, h, fontScale) ->
+            val sizing = computeSessionControlSizing(w, h, fontScale)
+            val textBudget = w - 20f - sizing.iconDp - sizing.iconGapDp
+            val estimatedLabelWidth = longestLabelChars * 0.56f * sizing.labelSp * fontScale
+            assertTrue(
+                "cell ($w,$h) fontScale=$fontScale: estimatedLabelWidth=$estimatedLabelWidth > textBudget=$textBudget",
+                estimatedLabelWidth <= textBudget
+            )
+            assertTrue(sizing.labelSp > 0f && !sizing.labelSp.isNaN())
+        }
+
+        val roomyTablet = computeSessionControlSizing(205f, 190f, 1.0f)
+        assertEquals(16f, roomyTablet.labelSp, 0.01f)
+        assertEquals(20f, roomyTablet.iconDp, 0.01f)
     }
 
     @Test

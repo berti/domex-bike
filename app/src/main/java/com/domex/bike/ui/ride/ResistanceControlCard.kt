@@ -133,7 +133,8 @@ fun ResistanceControlCard(
                     Text(
                         text = resistanceLabel.uppercase(),
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = sizing.labelSp.sp
+                            fontSize = sizing.labelSp.sp,
+                            lineHeight = (sizing.labelSp * 1.25f).sp
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -180,7 +181,9 @@ fun ResistanceControlCard(
                                 showHint = showAdjustingHint,
                                 reportedResistance = reportedResistance,
                                 targetResistance = displayedLevel,
-                                enabled = enabled
+                                enabled = enabled,
+                                fontSizeSp = sizing.hintSp,
+                                slotHeightDp = sizing.hintHeightDp
                             )
                         }
 
@@ -211,7 +214,9 @@ fun ResistanceControlCard(
                             showHint = showAdjustingHint,
                             reportedResistance = reportedResistance,
                             targetResistance = displayedLevel,
-                            enabled = enabled
+                            enabled = enabled,
+                            fontSizeSp = sizing.hintSp,
+                            slotHeightDp = sizing.hintHeightDp
                         )
                     }
 
@@ -301,12 +306,18 @@ fun ResistanceControlCard(
                     ) {
                         Text(
                             text = minResistance.toString(),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = sizing.endLabelSp.sp,
+                                lineHeight = (sizing.endLabelSp * 1.25f).sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = maxResistance.toString(),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = sizing.endLabelSp.sp,
+                                lineHeight = (sizing.endLabelSp * 1.25f).sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -352,11 +363,13 @@ private fun AdjustingHintSlot(
     showHint: Boolean,
     reportedResistance: Int,
     targetResistance: Int,
-    enabled: Boolean
+    enabled: Boolean,
+    fontSizeSp: Float,
+    slotHeightDp: Float
 ) {
     Box(
         modifier = Modifier
-            .height(22.dp)
+            .height(slotHeightDp.dp)
             .alpha(if (enabled) 1f else 0.55f),
         contentAlignment = Alignment.Center
     ) {
@@ -368,6 +381,8 @@ private fun AdjustingHintSlot(
                     targetResistance
                 ),
                 style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = fontSizeSp.sp,
+                    lineHeight = (fontSizeSp * 1.25f).sp,
                     fontFeatureSettings = "tnum"
                 ),
                 color = MaterialTheme.colorScheme.tertiary,

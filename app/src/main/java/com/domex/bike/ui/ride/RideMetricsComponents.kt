@@ -173,7 +173,6 @@ fun PrimaryStatCard(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Row(
-                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -186,7 +185,8 @@ fun PrimaryStatCard(
                             ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.alignByBaseline()
                         )
                         if (unitText != null) {
                             Text(
@@ -199,7 +199,7 @@ fun PrimaryStatCard(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.padding(bottom = (sizing.valueSp * 0.08f).dp)
+                                modifier = Modifier.alignByBaseline()
                             )
                         }
                     }
@@ -409,7 +409,6 @@ private fun MetricTileCard(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Row(
-                        verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
@@ -422,7 +421,8 @@ private fun MetricTileCard(
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.alignByBaseline()
                         )
                         if (unitText != null) {
                             Text(
@@ -435,7 +435,7 @@ private fun MetricTileCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.padding(bottom = (sizing.valueSp * 0.08f).dp)
+                                modifier = Modifier.alignByBaseline()
                             )
                         }
                     }
@@ -474,14 +474,17 @@ fun SessionControlsRow(
     }
 
     BoxWithConstraints(modifier = modifier) {
-        val roomy = maxHeight >= 130.dp && maxWidth >= 150.dp
-        val buttonTextStyle = if (roomy) {
-            MaterialTheme.typography.titleMedium
-        } else {
-            MaterialTheme.typography.labelLarge
-        }
-        val iconSize = if (roomy) 20.dp else 18.dp
-        val iconGap = if (roomy) 6.dp else 4.dp
+        val controlSizing = computeSessionControlSizing(
+            cellWidthDp = maxWidth.value,
+            cellHeightDp = maxHeight.value,
+            fontScale = LocalDensity.current.fontScale
+        )
+        val buttonTextStyle = MaterialTheme.typography.titleMedium.copy(
+            fontSize = controlSizing.labelSp.sp,
+            lineHeight = (controlSizing.labelSp * 1.25f).sp
+        )
+        val iconSize = controlSizing.iconDp.dp
+        val iconGap = controlSizing.iconGapDp.dp
 
         Column(
             modifier = Modifier.fillMaxSize(),
