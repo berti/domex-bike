@@ -80,6 +80,8 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
 
     private val sessionGeneration = AtomicLong(0L)
     private val pendingResistanceRequest = AtomicInteger(-1)
+    private var resistanceRequestVersion = 0L
+    private var lastRequeuedResistanceVersion = -1L
 
     @Volatile
     private var userDisconnected = false
@@ -99,24 +101,42 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     override fun startScan(durationMillis: Long) {
-        if (closed) return
+        synchronized(stateLock) {
+            if (closed) return
+        }
         val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled) {
-            _connectionState.value = ConnectionState.Error("Bluetooth is disabled")
+            synchronized(stateLock) {
+                if (!closed) {
+                    _connectionState.value = ConnectionState.Error("Bluetooth is disabled")
+                }
+            }
             log("Cannot scan: Bluetooth adapter unavailable or disabled")
             return
         }
 
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
-            _connectionState.value = ConnectionState.Error("BLE scanner is unavailable")
+            synchronized(stateLock) {
+                if (!closed) {
+                    _connectionState.value = ConnectionState.Error("BLE scanner is unavailable")
+                }
+            }
             log("Cannot scan: bluetoothLeScanner is null")
             return
         }
 
         stopScanInternal()
         _scannedDevices.value = emptyList()
-        _connectionState.value = ConnectionState.Scanning
+        val enteredScanning = synchronized(stateLock) {
+            if (closed) {
+                false
+            } else {
+                _connectionState.value = ConnectionState.Scanning
+                true
+            }
+        }
+        if (!enteredScanning) return
         log("Scanning for Domyos bikes...")
 
         val settings = ScanSettings.Builder()
@@ -127,15 +147,34 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             scanner.startScan(null, settings, scanCallback)
         } catch (e: SecurityException) {
             log("Scan permission denied: ${e.message}")
-            _connectionState.value = ConnectionState.Error("Missing Bluetooth scan permission")
+            synchronized(stateLock) {
+                if (!closed) {
+                    _connectionState.value = ConnectionState.Error("Missing Bluetooth scan permission")
+                }
+            }
+            return
+        } catch (e: IllegalStateException) {
+            log("Scan failed to start (Bluetooth toggled off?): ${e.message}")
+            synchronized(stateLock) {
+                if (!closed) {
+                    _connectionState.value = ConnectionState.Error("Bluetooth is unavailable")
+                }
+            }
             return
         }
 
         scanJob = scope.launch {
             delay(durationMillis.coerceAtLeast(0L))
             stopScanInternal()
-            if (isActive && _connectionState.value is ConnectionState.Scanning) {
-                _connectionState.value = ConnectionState.Disconnected
+            val finished = synchronized(stateLock) {
+                if (!closed && isActive && _connectionState.value is ConnectionState.Scanning) {
+                    _connectionState.value = ConnectionState.Disconnected
+                    true
+                } else {
+                    false
+                }
+            }
+            if (finished) {
                 log("Scan finished")
             }
         }
@@ -143,8 +182,15 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
 
     override fun stopScan() {
         stopScanInternal()
-        if (_connectionState.value is ConnectionState.Scanning) {
-            _connectionState.value = ConnectionState.Disconnected
+        val stopped = synchronized(stateLock) {
+            if (_connectionState.value is ConnectionState.Scanning) {
+                _connectionState.value = ConnectionState.Disconnected
+                true
+            } else {
+                false
+            }
+        }
+        if (stopped) {
             log("Scan stopped")
         }
     }
@@ -206,7 +252,10 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
 
     override fun requestResistance(level: Int) {
         val clamped = level.coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
-        pendingResistanceRequest.set(clamped)
+        synchronized(stateLock) {
+            resistanceRequestVersion++
+            pendingResistanceRequest.set(clamped)
+        }
         log("Requested resistance -> $clamped")
     }
 
@@ -246,12 +295,14 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             connectionJob = null
             sessionToClose = activeSession
             activeSession = null
+            pendingResistanceRequest.set(-1)
+            resistanceRequestVersion++
+            lastRequeuedResistanceVersion = -1L
             if (resetState) {
                 _connectionState.value = ConnectionState.Disconnected
             }
         }
 
-        pendingResistanceRequest.set(-1)
         jobToCancel?.cancel()
         sessionToClose?.cancelPending()
 
@@ -537,12 +588,25 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
                     return AttemptResult.Failed(session.disconnectReasonOrDefault("Disconnected during init"))
                 }
 
-                if (cmd.label == INIT_CONSOLE_START_LABEL && session.hasValidTelemetry.get()) {
+                val skipIfValidTelemetry: () -> Boolean =
+                    if (cmd.label == INIT_CONSOLE_START_LABEL) {
+                        { session.hasValidTelemetry.get() }
+                    } else {
+                        { false }
+                    }
+
+                if (skipIfValidTelemetry()) {
                     log("Valid 0xBC telemetry already streaming; skipping ${cmd.label}")
                     continue
                 }
 
-                val acknowledged = sendWithRetries(gatt, cmd, session, verboseLog = true)
+                val acknowledged = sendWithRetries(
+                    gatt = gatt,
+                    command = cmd,
+                    session = session,
+                    verboseLog = true,
+                    skipIf = skipIfValidTelemetry
+                )
                 if (shouldAbort(generation)) return AttemptResult.Cancelled
                 if (session.disconnectSignal.isCompleted) {
                     return AttemptResult.Failed(
@@ -587,17 +651,26 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         gatt: BluetoothGatt,
         command: BleCommand,
         session: GattSession,
-        verboseLog: Boolean
+        verboseLog: Boolean,
+        skipIf: () -> Boolean = { false }
     ): Boolean {
         for (attempt in 1..DomyosBleConfig.MAX_STEP_RETRIES) {
             if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
                 return false
+            }
+            if (skipIf()) {
+                log("Skipping ${command.label} (valid telemetry received before attempt $attempt)")
+                return true
             }
             if (sendCommand(gatt, command, session, verboseLog)) {
                 return true
             }
             if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
                 return false
+            }
+            if (skipIf()) {
+                log("Skipping remaining retries for ${command.label} (valid telemetry received)")
+                return true
             }
             if (attempt < DomyosBleConfig.MAX_STEP_RETRIES) {
                 log("Retrying ${command.label} ($attempt/${DomyosBleConfig.MAX_STEP_RETRIES})...")
@@ -642,10 +715,39 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             }
             incompleteTicks = 0
 
-            val requestedRes = pendingResistanceRequest.getAndSet(-1)
+            val reqVersion: Long
+            val requestedRes: Int
+            val isRetry: Boolean
+            synchronized(stateLock) {
+                reqVersion = resistanceRequestVersion
+                requestedRes = pendingResistanceRequest.getAndSet(-1)
+                isRetry = requestedRes != -1 && reqVersion == lastRequeuedResistanceVersion
+                if (isRetry) {
+                    lastRequeuedResistanceVersion = -1L
+                }
+            }
             if (requestedRes != -1) {
                 val cmd = DomyosProtocol.forceResistanceCommand(requestedRes)
-                sendCommand(gatt, cmd, session, verboseLog = true)
+                val sent = sendCommand(gatt, cmd, session, verboseLog = true)
+                if (!sent &&
+                    !isRetry &&
+                    !shouldAbort(session.generation) &&
+                    !session.disconnectSignal.isCompleted
+                ) {
+                    val requeued = synchronized(stateLock) {
+                        if (resistanceRequestVersion == reqVersion &&
+                            pendingResistanceRequest.compareAndSet(-1, requestedRes)
+                        ) {
+                            lastRequeuedResistanceVersion = reqVersion
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (requeued) {
+                        log("Re-queued forceResistance -> $requestedRes for retry")
+                    }
+                }
                 continue
             }
 
@@ -698,9 +800,12 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
 
         val descriptor = characteristic.getDescriptor(DomyosProtocol.CCCD_UUID) ?: return false
         val deferred = CompletableDeferred<Int>()
-        session.pendingDescriptorDeferred = deferred
 
         try {
+            session.pendingDescriptorDeferred = deferred
+            if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
+                return false
+            }
             val started = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     gatt.writeDescriptor(
@@ -719,7 +824,12 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             }
 
             if (!started) return false
-            val status = withTimeoutOrNull(DESCRIPTOR_WRITE_TIMEOUT_MS) { deferred.await() }
+            val status = withTimeoutOrNull(DESCRIPTOR_WRITE_TIMEOUT_MS) {
+                select<Int?> {
+                    deferred.onAwait { it }
+                    session.disconnectSignal.onAwait { null }
+                }
+            }
             return status == BluetoothGatt.GATT_SUCCESS
         } finally {
             if (session.pendingDescriptorDeferred === deferred) {
@@ -754,15 +864,19 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
                 return false
             }
             val writeDeferred = CompletableDeferred<Int>()
-            session.pendingWriteDeferred = writeDeferred
-            val responseDeferred = if (isLastChunk && command.waitForResponse) {
-                responseMatcher.armForResponse()
-            } else {
-                null
-            }
+            var responseDeferred: CompletableDeferred<ByteArray>? = null
             var completedSuccessfully = false
 
             try {
+                session.pendingWriteDeferred = writeDeferred
+                if (shouldAbort(session.generation) || session.disconnectSignal.isCompleted) {
+                    return false
+                }
+                responseDeferred = if (isLastChunk && command.waitForResponse) {
+                    responseMatcher.armForResponse()
+                } else {
+                    null
+                }
                 if (verboseLog) {
                     log(">> [${command.label}] ${chunk.toHexString()}")
                 }
@@ -772,11 +886,18 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
                 }
 
                 val writeStatus = withTimeoutOrNull(DomyosBleConfig.WRITE_TIMEOUT_MS) {
-                    writeDeferred.await()
+                    select<Int?> {
+                        writeDeferred.onAwait { it }
+                        session.disconnectSignal.onAwait { null }
+                    }
                 }
                 if (writeStatus == null) {
                     if (verboseLog) {
-                        log("Write timeout on [${command.label}] chunk $index")
+                        if (session.disconnectSignal.isCompleted) {
+                            log("Write aborted on disconnect for [${command.label}] chunk $index")
+                        } else {
+                            log("Write timeout on [${command.label}] chunk $index")
+                        }
                     }
                     return false
                 }
@@ -1056,6 +1177,11 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val active = synchronized(stateLock) {
+                !closed && _connectionState.value is ConnectionState.Scanning
+            }
+            if (!active) return
+
             val device = result.device ?: return
             val name = try {
                 result.scanRecord?.deviceName ?: device.name
@@ -1064,8 +1190,13 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
             }
             if (!DomyosProtocol.isDomyosBikeName(name)) return
 
-            val safeName = name!!
+            val safeName = name ?: return
             val address = device.address ?: return
+            val stillActive = synchronized(stateLock) {
+                !closed && _connectionState.value is ConnectionState.Scanning
+            }
+            if (!stillActive) return
+
             scannedDeviceCache[address] = device
             val bike = ScannedBike(
                 name = safeName,
@@ -1084,11 +1215,17 @@ class DomyosBleBikeClient(context: Context) : BikeClient {
         }
 
         override fun onScanFailed(errorCode: Int) {
+            val shouldReport = synchronized(stateLock) {
+                if (closed || _connectionState.value !is ConnectionState.Scanning) {
+                    false
+                } else {
+                    _connectionState.value = ConnectionState.Error("BLE scan failed (code $errorCode)")
+                    true
+                }
+            }
+            if (!shouldReport) return
             log("BLE scan failed: code $errorCode")
             stopScanInternal()
-            if (_connectionState.value is ConnectionState.Scanning) {
-                _connectionState.value = ConnectionState.Error("BLE scan failed (code $errorCode)")
-            }
         }
     }
 

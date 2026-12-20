@@ -1,22 +1,50 @@
 package com.domex.bike.prefs
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class UserPreferencesRepositoryTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    private lateinit var dataStoreScope: CoroutineScope
+
+    @Before
+    fun setUp() {
+        dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking {
+            dataStoreScope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
     private fun createDataStore() = PreferenceDataStoreFactory.create(
+        scope = dataStoreScope,
         produceFile = { File(tmp.newFolder(), "user_preferences.preferences_pb") }
     )
 
@@ -68,5 +96,21 @@ class UserPreferencesRepositoryTest {
         assertEquals(AppLanguage.SYSTEM, prefs.language)
         assertEquals(UnitSystem.METRIC, prefs.unitSystem)
         assertEquals(PrimaryStat.CADENCE, prefs.primaryStat)
+    }
+
+    @Test fun preferences_emitsDefaultsWhenDataStoreThrowsIoException() = runTest {
+        val failingDataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                throw IOException("disk read error")
+            }
+
+            override suspend fun updateData(
+                transform: suspend (t: Preferences) -> Preferences
+            ): Preferences = error("Not expected")
+        }
+        val repo = UserPreferencesRepository(failingDataStore)
+        val prefs = repo.preferences.first()
+
+        assertEquals(UserPreferences(), prefs)
     }
 }

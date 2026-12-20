@@ -17,6 +17,7 @@ import com.domex.bike.DomexBikeApplication
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
+import com.domex.bike.ble.SimulatedBikeClient
 import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.UnitSystem
@@ -44,7 +45,10 @@ class RideSessionService : Service() {
     private var pendingUpdateJob: Job? = null
 
     private var sessionStarted = false
+    private var connectActionDispatched = false
     private var hasSeenActiveState = false
+    private var sessionGeneration = 0L
+    private var lastChannelLanguage: AppLanguage? = null
     private var lastNotificationKey: NotificationKey? = null
     private var lastNotifyTimeMillis = 0L
     private var latestPrefs = UserPreferences()
@@ -71,7 +75,7 @@ class RideSessionService : Service() {
                     return START_NOT_STICKY
                 }
                 val bike = ScannedBike(name = name, address = address, rssi = rssi)
-                startSession(BikeTransportType.BLE) {
+                startSession(BikeTransportType.BLE, bike.name) {
                     sessionManager.connectBle(bike)
                 }
             }
@@ -84,13 +88,13 @@ class RideSessionService : Service() {
                     if (!sessionStarted) stopForegroundAndSelf()
                     return START_NOT_STICKY
                 }
-                startSession(BikeTransportType.BLE) {
+                startSession(BikeTransportType.BLE, name) {
                     sessionManager.connectBleByAddress(name, address)
                 }
             }
 
             ACTION_START_DEMO -> {
-                startSession(BikeTransportType.SIMULATED) {
+                startSession(BikeTransportType.SIMULATED, SimulatedBikeClient.DEMO_BIKE.name) {
                     sessionManager.connectDemo()
                 }
             }
@@ -118,31 +122,51 @@ class RideSessionService : Service() {
         super.onDestroy()
     }
 
-    private fun startSession(transportType: BikeTransportType, connectAction: () -> Unit) {
+    private fun startSession(
+        transportType: BikeTransportType,
+        deviceName: String,
+        connectAction: () -> Unit
+    ) {
+        val generation = ++sessionGeneration
         sessionStarted = true
+        connectActionDispatched = false
         hasSeenActiveState = false
         lastNotificationKey = null
         lastNotifyTimeMillis = 0L
+        latestSnapshot = null
+        pendingUpdateJob?.cancel()
+        pendingUpdateJob = null
+        observerJob?.cancel()
+        observerJob = null
 
-        if (!promoteToForeground(transportType)) {
+        val placeholderState = RideSessionState(
+            connectionState = ConnectionState.Connecting(deviceName),
+            transportType = transportType
+        )
+        if (!promoteToForeground(transportType, placeholderState)) {
             sessionManager.disconnect()
             stopForegroundAndSelf()
             return
         }
 
         connectAction()
-        ensureObserverStarted()
+        connectActionDispatched = true
 
-        if (transportType == BikeTransportType.BLE &&
-            sessionManager.state.value.connectionState is ConnectionState.Error
-        ) {
+        if (sessionManager.state.value.connectionState is ConnectionState.Error) {
             stopForegroundAndSelf()
+            return
         }
+
+        ensureObserverStarted(generation)
     }
 
-    private fun promoteToForeground(transportType: BikeTransportType): Boolean {
-        notificationBuilder.ensureChannel()
-        val notification = notificationBuilder.build(sessionManager.state.value, latestPrefs)
+    private fun promoteToForeground(
+        transportType: BikeTransportType,
+        initialState: RideSessionState
+    ): Boolean {
+        notificationBuilder.ensureChannel(latestPrefs.language)
+        lastChannelLanguage = latestPrefs.language
+        val notification = notificationBuilder.build(initialState, latestPrefs)
         val fgsType = foregroundServiceTypeFor(transportType)
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
@@ -157,20 +181,29 @@ class RideSessionService : Service() {
         }
     }
 
-    private fun ensureObserverStarted() {
-        if (observerJob?.isActive == true) return
+    private fun ensureObserverStarted(generation: Long) {
+        observerJob?.cancel()
         observerJob = serviceScope.launch {
             combine(
                 sessionManager.state,
                 preferencesRepository.preferences
             ) { state, prefs -> state to prefs }
                 .collect { (state, prefs) ->
-                    handleStateUpdate(state, prefs)
+                    if (generation != sessionGeneration || !sessionStarted) return@collect
+                    handleStateUpdate(state, prefs, generation)
                 }
         }
     }
 
-    private fun handleStateUpdate(state: RideSessionState, prefs: UserPreferences) {
+    private fun handleStateUpdate(
+        state: RideSessionState,
+        prefs: UserPreferences,
+        generation: Long
+    ) {
+        if (prefs.language != lastChannelLanguage) {
+            notificationBuilder.ensureChannel(prefs.language)
+            lastChannelLanguage = prefs.language
+        }
         latestPrefs = prefs
         latestSnapshot = state to prefs
 
@@ -178,11 +211,12 @@ class RideSessionService : Service() {
             hasSeenActiveState = true
         }
 
-        if (sessionStarted &&
-            hasSeenActiveState &&
-            (state.connectionState is ConnectionState.Disconnected ||
-                state.connectionState is ConnectionState.Error)
-        ) {
+        val shouldStop = sessionStarted && when (state.connectionState) {
+            is ConnectionState.Error -> connectActionDispatched
+            ConnectionState.Disconnected -> hasSeenActiveState
+            else -> false
+        }
+        if (shouldStop) {
             stopForegroundAndSelf()
             return
         }
@@ -209,7 +243,7 @@ class RideSessionService : Service() {
             pendingUpdateJob = serviceScope.launch {
                 delay(remainingMs)
                 pendingUpdateJob = null
-                if (!sessionStarted) return@launch
+                if (!sessionStarted || generation != sessionGeneration) return@launch
                 val snapshot = latestSnapshot ?: return@launch
                 lastNotifyTimeMillis = SystemClock.elapsedRealtime()
                 postNotification(snapshot.first, snapshot.second)
@@ -235,7 +269,9 @@ class RideSessionService : Service() {
     }
 
     private fun stopForegroundAndSelf() {
+        sessionGeneration++
         sessionStarted = false
+        connectActionDispatched = false
         hasSeenActiveState = false
         lastNotificationKey = null
         latestSnapshot = null

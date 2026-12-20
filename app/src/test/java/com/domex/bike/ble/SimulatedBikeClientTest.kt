@@ -94,4 +94,18 @@ class SimulatedBikeClientTest {
         client.clearLogs()
         assertTrue(client.debugLogs.value.isEmpty())
     }
+
+    @Test
+    fun connect_resetsStaleTelemetryImmediately() = runTest {
+        val client = SimulatedBikeClient(backgroundScope, clockMillis = { testScheduler.currentTime })
+        client.connect(SimulatedBikeClient.DEMO_BIKE)
+        advanceTimeBy(1_000)
+        assertTrue(client.telemetry.value.cadenceRpm > 0)
+
+        client.connect(SimulatedBikeClient.DEMO_BIKE)
+        assertEquals(0, client.telemetry.value.cadenceRpm)
+        assertEquals(0.0, client.telemetry.value.speedKmh, 0.0)
+        assertEquals(0, client.telemetry.value.calories)
+        assertEquals(0L, client.telemetry.value.lastUpdatedMillis)
+    }
 }

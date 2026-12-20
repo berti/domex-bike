@@ -198,6 +198,84 @@ class RideViewModelTest {
         assertEquals(1, serviceActions.disconnectCalls)
     }
 
+    @Test
+    fun retryLastAction_retriesActualFailedActionEvenWhenLastBikeIsSet() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val lastBike = LastBike("Domyos-Last", "AA:AA:AA:AA:AA:AA")
+        prefsRepo.setLastBike(lastBike)
+
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+        awaitUntil { viewModel.uiState.value.preferences.lastBike == lastBike }
+
+        // Default fallback when no action has been attempted yet
+        assertEquals(RetryAction.ReconnectLastBike, viewModel.resolveRetryAction())
+
+        // Attempt connecting to a *different* discovered bike
+        val otherBike = ScannedBike("Domyos-Other", "BB:BB:BB:BB:BB:BB", -55)
+        viewModel.connectBle(otherBike)
+        runCurrent()
+        assertEquals(RetryAction.ConnectBike(otherBike), viewModel.resolveRetryAction())
+
+        viewModel.retryLastAction()
+        runCurrent()
+        assertEquals(listOf(otherBike, otherBike), serviceActions.connectedBikes)
+        assertTrue(serviceActions.reconnectedBikes.isEmpty())
+
+        // Attempt scan while lastBike is set
+        viewModel.startScan()
+        runCurrent()
+        assertEquals(RetryAction.Scan, viewModel.resolveRetryAction())
+        assertEquals(ConnectionState.Scanning, fakeClient.connectionState.value)
+
+        fakeClient.emitConnection(ConnectionState.Error("Bluetooth is disabled"))
+        viewModel.retryLastAction()
+        runCurrent()
+        assertEquals(ConnectionState.Scanning, fakeClient.connectionState.value)
+        assertTrue(serviceActions.reconnectedBikes.isEmpty())
+
+        // Attempt reconnectLastBike
+        viewModel.reconnectLastBike()
+        runCurrent()
+        assertEquals(RetryAction.ReconnectLastBike, viewModel.resolveRetryAction())
+        viewModel.retryLastAction()
+        runCurrent()
+        assertEquals(
+            listOf(lastBike.name to lastBike.address, lastBike.name to lastBike.address),
+            serviceActions.reconnectedBikes
+        )
+
+        // Attempt demo
+        viewModel.connectDemo()
+        runCurrent()
+        assertEquals(RetryAction.ConnectDemo, viewModel.resolveRetryAction())
+        viewModel.retryLastAction()
+        runCurrent()
+        assertEquals(2, serviceActions.demoConnectCalls)
+    }
+
+    @Test
+    fun resolveRetryAction_defaultsToScanWhenNoLastBike() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+        runCurrent()
+
+        assertEquals(RetryAction.Scan, viewModel.resolveRetryAction())
+    }
+
     private class FakeRideServiceActions(
         private val sessionManager: RideSessionManager
     ) : RideServiceActions {

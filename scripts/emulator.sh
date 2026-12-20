@@ -13,14 +13,14 @@ export ANDROID_SDK_ROOT="$ANDROID_SDK"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/emulator.sh <command> [emulator-args...]
+Usage: ./scripts/emulator.sh <command> [args...]
 
 Commands:
-  phone     Bootstrap (if needed) and launch the domex-phone AVD (1080x2400, 420dpi)
-  tablet    Bootstrap (if needed) and launch the domex-tablet AVD (2560x1600, 320dpi)
-  install   Build/install debug APK via Gradle and launch com.domex.bike/.MainActivity
-  list      List available AVDs and connected ADB devices
-  help      Show this help message
+  phone                    Bootstrap (if needed) and launch the domex-phone AVD (1080x2400, 420dpi)
+  tablet                   Bootstrap (if needed) and launch the domex-tablet AVD (2560x1600, 320dpi)
+  install [-s <serial>]    Build/install debug APK via Gradle and launch com.domex.bike/.MainActivity
+  list                     List available AVDs and connected ADB devices
+  help                     Show this help message
 EOF
 }
 
@@ -123,10 +123,45 @@ cmd_launch() {
 }
 
 cmd_install() {
+  local serial="${ANDROID_SERIAL:-}"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -s|--serial)
+        [ "$#" -ge 2 ] || die "Missing device serial after $1"
+        serial="$2"
+        shift 2
+        ;;
+      *)
+        die "Unknown install argument: $1"
+        ;;
+    esac
+  done
+
   ensure_sdk_tool "$ADB"
 
-  if ! "$ADB" devices | awk 'NR > 1 && $2 == "device" { found = 1 } END { exit !found }'; then
+  local online_devices=()
+  while IFS= read -r dev; do
+    [ -n "$dev" ] && online_devices+=("$dev")
+  done < <("$ADB" devices | awk 'NR > 1 && $2 == "device" { print $1 }')
+
+  if [ "${#online_devices[@]}" -eq 0 ]; then
     die "No online Android device or emulator detected. Start one first with: ./scripts/emulator.sh phone"
+  fi
+
+  if [ -n "$serial" ]; then
+    local found=0
+    local dev
+    for dev in "${online_devices[@]}"; do
+      if [ "$dev" = "$serial" ]; then
+        found=1
+        break
+      fi
+    done
+    [ "$found" -eq 1 ] || die "Device '$serial' is not online. Online devices: ${online_devices[*]}"
+  elif [ "${#online_devices[@]}" -gt 1 ]; then
+    die "Multiple online Android devices detected (${online_devices[*]}). Re-run with: ./scripts/emulator.sh install -s <serial>"
+  else
+    serial="${online_devices[0]}"
   fi
 
   local gradle_args=()
@@ -138,8 +173,8 @@ cmd_install() {
     fi
   fi
 
-  (cd "$REPO_ROOT" && ./gradlew "${gradle_args[@]}" installDebug)
-  "$ADB" shell am start -W -n com.domex.bike/.MainActivity
+  (cd "$REPO_ROOT" && ANDROID_SERIAL="$serial" ./gradlew "${gradle_args[@]}" installDebug)
+  "$ADB" -s "$serial" shell am start -W -n com.domex.bike/.MainActivity
 }
 
 cmd_list() {

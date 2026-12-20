@@ -31,10 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -436,11 +432,10 @@ fun SessionControlsRow(
     elapsedSeconds: Int,
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
+    onRequestResetDialog: () -> Unit,
     modifier: Modifier = Modifier,
     stacked: Boolean = false
 ) {
-    var showResetDialog by rememberSaveable { mutableStateOf(false) }
-
     val primaryIcon = if (timerStatus == TimerStatus.RUNNING) {
         Icons.Rounded.Pause
     } else {
@@ -454,7 +449,7 @@ fun SessionControlsRow(
     }
     val onResetClick = {
         if (elapsedSeconds > 0) {
-            showResetDialog = true
+            onRequestResetDialog()
         } else {
             onResetSession()
         }
@@ -564,34 +559,36 @@ fun SessionControlsRow(
         }
     }
 
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = {
-                Text(text = stringResource(R.string.dialog_reset_title))
-            },
-            text = {
-                Text(text = stringResource(R.string.dialog_reset_message))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetDialog = false
-                        onResetSession()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text(text = stringResource(R.string.action_confirm_reset))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
+}
+
+@Composable
+internal fun ResetSessionDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = stringResource(R.string.dialog_reset_title))
+        },
+        text = {
+            Text(text = stringResource(R.string.dialog_reset_message))
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(text = stringResource(R.string.action_confirm_reset))
             }
-        )
-    }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }

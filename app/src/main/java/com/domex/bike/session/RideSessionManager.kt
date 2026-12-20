@@ -172,7 +172,9 @@ class RideSessionManager(
 
     fun clearLogs() {
         activeClientSnapshot()?.clearLogs()
-        _state.update { it.copy(debugLogs = emptyList()) }
+        synchronized(stateLock) {
+            _state.update { it.copy(debugLogs = emptyList()) }
+        }
     }
 
     private fun ensureClient(transportType: BikeTransportType): BikeClient {

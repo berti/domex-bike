@@ -42,6 +42,7 @@ class SimulatedBikeClient(
     private var telemetryJob: Job? = null
     private var dropJob: Job? = null
 
+    @Volatile
     private var closed = false
     private var activeDeviceName: String? = null
     private var activeDeviceAddress: String? = null
@@ -261,6 +262,7 @@ class SimulatedBikeClient(
         currentHeartRate = BASE_HEART_RATE
         tickCount = 0L
         _isPedaling.value = true
+        _telemetry.value = DomyosTelemetry()
     }
 
     private fun cancelJobs() {

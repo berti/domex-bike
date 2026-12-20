@@ -35,6 +35,13 @@ interface RideServiceActions {
     fun disconnect()
 }
 
+sealed interface RetryAction {
+    data object Scan : RetryAction
+    data class ConnectBike(val bike: ScannedBike) : RetryAction
+    data object ReconnectLastBike : RetryAction
+    data object ConnectDemo : RetryAction
+}
+
 data class MainUiState(
     val session: RideSessionState = RideSessionState(),
     val preferences: UserPreferences = UserPreferences(),
@@ -50,6 +57,7 @@ class RideViewModel(
 
     private val _showSettings = MutableStateFlow(false)
     private val _demoPedaling = MutableStateFlow(true)
+    private val _lastRetryAction = MutableStateFlow<RetryAction?>(null)
     private val primaryStatMutex = Mutex()
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -126,6 +134,7 @@ class RideViewModel(
     }
 
     fun startScan() {
+        _lastRetryAction.value = RetryAction.Scan
         sessionManager.startScan()
     }
 
@@ -134,17 +143,37 @@ class RideViewModel(
     }
 
     fun connectBle(bike: ScannedBike) {
+        _lastRetryAction.value = RetryAction.ConnectBike(bike)
         serviceActions.startBleConnect(bike)
     }
 
     fun reconnectLastBike() {
         val lastBike = uiState.value.preferences.lastBike ?: return
+        _lastRetryAction.value = RetryAction.ReconnectLastBike
         serviceActions.startBleReconnect(lastBike.name, lastBike.address)
     }
 
     fun connectDemo() {
+        _lastRetryAction.value = RetryAction.ConnectDemo
         _demoPedaling.value = true
         serviceActions.startDemo()
+    }
+
+    fun resolveRetryAction(): RetryAction {
+        return _lastRetryAction.value ?: if (uiState.value.preferences.lastBike != null) {
+            RetryAction.ReconnectLastBike
+        } else {
+            RetryAction.Scan
+        }
+    }
+
+    fun retryLastAction() {
+        when (val action = resolveRetryAction()) {
+            RetryAction.Scan -> startScan()
+            is RetryAction.ConnectBike -> connectBle(action.bike)
+            RetryAction.ReconnectLastBike -> reconnectLastBike()
+            RetryAction.ConnectDemo -> connectDemo()
+        }
     }
 
     fun disconnect() {

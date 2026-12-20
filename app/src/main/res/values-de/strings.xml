@@ -4,7 +4,7 @@
 
     <!-- Connect Screen -->
     <string name="connect_title">Fahrrad verbinden</string>
-    <string name="connect_subtitle">Kopple dein Domyos E-Seat Heimtrainer per Bluetooth Low Energy.</string>
+    <string name="connect_subtitle">Kopple deinen Domyos E-Seat Heimtrainer per Bluetooth Low Energy.</string>
     <string name="permission_ble_title">Bluetooth-Berechtigung erforderlich</string>
     <string name="permission_ble_message">Domex Bike benötigt Bluetooth-Berechtigungen, um dein Domyos-Fahrrad zu suchen und zu steuern. Dein Standort wird nicht erfasst.</string>
     <string name="action_grant_permissions">Berechtigungen erteilen</string>

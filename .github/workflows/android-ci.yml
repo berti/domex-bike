@@ -48,7 +48,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           keystore_path="${RUNNER_TEMP}/domex-release.jks"
-          printf '%s\n' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          printf '%s\n' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore_path"
           echo "DOMEX_KEYSTORE_PATH=${keystore_path}" >> "$GITHUB_ENV"
 
       - name: Build signed release APK

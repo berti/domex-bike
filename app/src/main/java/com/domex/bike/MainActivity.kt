@@ -13,16 +13,19 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.prefs.AppLanguage
@@ -32,6 +35,7 @@ import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.session.RideSessionService
 import com.domex.bike.ui.MainUiState
+import com.domex.bike.ui.RetryAction
 import com.domex.bike.ui.RideServiceActions
 import com.domex.bike.ui.RideViewModel
 import com.domex.bike.ui.components.PermissionHelper
@@ -43,9 +47,10 @@ import com.domex.bike.ui.theme.DomexBikeTheme
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rideViewModel: RideViewModel
     private var hasBlePermissionsState = mutableStateOf(false)
-    private var pendingBleAction: (() -> Unit)? = null
-    private var pendingNotificationAction: (() -> Unit)? = null
+    private var pendingBleAction: PendingAction? = null
+    private var pendingNotificationAction: PendingAction? = null
 
     private val blePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -54,8 +59,8 @@ class MainActivity : AppCompatActivity() {
         hasBlePermissionsState.value = PermissionHelper.hasBlePermissions(this)
         val action = pendingBleAction
         pendingBleAction = null
-        if (granted && hasBlePermissionsState.value) {
-            action?.invoke()
+        if (granted && hasBlePermissionsState.value && action != null) {
+            runPendingAction(action)
         }
     }
 
@@ -64,7 +69,9 @@ class MainActivity : AppCompatActivity() {
     ) {
         val action = pendingNotificationAction
         pendingNotificationAction = null
-        action?.invoke()
+        if (action != null) {
+            dispatchPendingAction(action)
+        }
     }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -72,19 +79,23 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        pendingBleAction = restorePendingAction(savedInstanceState, KEY_PREFIX_PENDING_BLE)
+        pendingNotificationAction = restorePendingAction(savedInstanceState, KEY_PREFIX_PENDING_NOTIF)
         hasBlePermissionsState.value = PermissionHelper.hasBlePermissions(this)
 
         val container = (application as DomexBikeApplication).container
         val serviceActions = AndroidRideServiceActions(applicationContext)
+        rideViewModel = ViewModelProvider(
+            this,
+            RideViewModel.factory(
+                sessionManager = container.sessionManager,
+                preferencesRepository = container.preferencesRepository,
+                serviceActions = serviceActions
+            )
+        )[RideViewModel::class.java]
 
         setContent {
-            val viewModel: RideViewModel = viewModel(
-                factory = RideViewModel.factory(
-                    sessionManager = container.sessionManager,
-                    preferencesRepository = container.preferencesRepository,
-                    serviceActions = serviceActions
-                )
-            )
+            val viewModel = rideViewModel
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val windowSizeClass = calculateWindowSizeClass(this)
             val hasBlePermissions by hasBlePermissionsState
@@ -101,28 +112,18 @@ class MainActivity : AppCompatActivity() {
                     uiState = uiState,
                     windowSizeClass = windowSizeClass,
                     hasBlePermissions = hasBlePermissions,
-                    onRequestBlePermissions = { runWithBlePermissions {} },
-                    onStartScan = {
-                        runWithBlePermissions { viewModel.startScan() }
-                    },
+                    onRequestBlePermissions = { runPendingAction(PendingAction.RequestBleOnly) },
+                    onStartScan = { runPendingAction(PendingAction.Scan) },
                     onStopScan = viewModel::stopScan,
-                    onConnectBike = { bike ->
-                        runWithBlePermissions {
-                            runWithOptionalNotificationPermission {
-                                viewModel.connectBle(bike)
-                            }
-                        }
-                    },
-                    onReconnectLastBike = {
-                        runWithBlePermissions {
-                            runWithOptionalNotificationPermission {
-                                viewModel.reconnectLastBike()
-                            }
-                        }
-                    },
-                    onConnectDemo = {
-                        runWithOptionalNotificationPermission {
-                            viewModel.connectDemo()
+                    onConnectBike = { bike -> runPendingAction(PendingAction.ConnectBike(bike)) },
+                    onReconnectLastBike = { runPendingAction(PendingAction.ReconnectLastBike) },
+                    onConnectDemo = { runPendingAction(PendingAction.ConnectDemo) },
+                    onRetry = {
+                        when (val action = viewModel.resolveRetryAction()) {
+                            RetryAction.Scan -> runPendingAction(PendingAction.Scan)
+                            is RetryAction.ConnectBike -> runPendingAction(PendingAction.ConnectBike(action.bike))
+                            RetryAction.ReconnectLastBike -> runPendingAction(PendingAction.ReconnectLastBike)
+                            RetryAction.ConnectDemo -> runPendingAction(PendingAction.ConnectDemo)
                         }
                     },
                     onCancelConnect = viewModel::disconnect,
@@ -152,28 +153,86 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun runWithBlePermissions(action: () -> Unit) {
-        if (PermissionHelper.hasBlePermissions(this)) {
-            hasBlePermissionsState.value = true
-            action()
-        } else {
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        savePendingAction(outState, KEY_PREFIX_PENDING_BLE, pendingBleAction)
+        savePendingAction(outState, KEY_PREFIX_PENDING_NOTIF, pendingNotificationAction)
+    }
+
+    private fun runPendingAction(action: PendingAction) {
+        if (action.requiresBlePermission() && !PermissionHelper.hasBlePermissions(this)) {
             pendingBleAction = action
             blePermissionLauncher.launch(PermissionHelper.requiredBlePermissions())
+            return
+        }
+        if (action.requiresBlePermission()) {
+            hasBlePermissionsState.value = true
+        }
+        if (action.requiresOptionalNotificationPermission()) {
+            val permission = PermissionHelper.notificationPermissionIfNeeded()
+            if (permission != null &&
+                !PermissionHelper.hasNotificationPermission(this) &&
+                !hasRequestedNotificationPermission()
+            ) {
+                markNotificationPermissionRequested()
+                pendingNotificationAction = action
+                notificationPermissionLauncher.launch(permission)
+                return
+            }
+        }
+        dispatchPendingAction(action)
+    }
+
+    private fun dispatchPendingAction(action: PendingAction) {
+        when (action) {
+            PendingAction.RequestBleOnly -> Unit
+            PendingAction.Scan -> rideViewModel.startScan()
+            is PendingAction.ConnectBike -> rideViewModel.connectBle(action.bike)
+            PendingAction.ReconnectLastBike -> rideViewModel.reconnectLastBike()
+            PendingAction.ConnectDemo -> rideViewModel.connectDemo()
         }
     }
 
-    private fun runWithOptionalNotificationPermission(action: () -> Unit) {
-        val permission = PermissionHelper.notificationPermissionIfNeeded()
-        if (permission == null ||
-            PermissionHelper.hasNotificationPermission(this) ||
-            hasRequestedNotificationPermission()
-        ) {
-            action()
-            return
+    private fun savePendingAction(outState: Bundle, prefix: String, action: PendingAction?) {
+        if (action == null) return
+        when (action) {
+            PendingAction.RequestBleOnly -> {
+                outState.putString("${prefix}_type", ACTION_TYPE_REQUEST_BLE_ONLY)
+            }
+            PendingAction.Scan -> {
+                outState.putString("${prefix}_type", ACTION_TYPE_SCAN)
+            }
+            is PendingAction.ConnectBike -> {
+                outState.putString("${prefix}_type", ACTION_TYPE_CONNECT_BIKE)
+                outState.putString("${prefix}_name", action.bike.name)
+                outState.putString("${prefix}_address", action.bike.address)
+                outState.putInt("${prefix}_rssi", action.bike.rssi)
+            }
+            PendingAction.ReconnectLastBike -> {
+                outState.putString("${prefix}_type", ACTION_TYPE_RECONNECT_LAST_BIKE)
+            }
+            PendingAction.ConnectDemo -> {
+                outState.putString("${prefix}_type", ACTION_TYPE_CONNECT_DEMO)
+            }
         }
-        markNotificationPermissionRequested()
-        pendingNotificationAction = action
-        notificationPermissionLauncher.launch(permission)
+    }
+
+    private fun restorePendingAction(savedInstanceState: Bundle?, prefix: String): PendingAction? {
+        savedInstanceState ?: return null
+        return when (savedInstanceState.getString("${prefix}_type")) {
+            ACTION_TYPE_REQUEST_BLE_ONLY -> PendingAction.RequestBleOnly
+            ACTION_TYPE_SCAN -> PendingAction.Scan
+            ACTION_TYPE_CONNECT_BIKE -> {
+                val name = savedInstanceState.getString("${prefix}_name") ?: return null
+                val address = savedInstanceState.getString("${prefix}_address") ?: return null
+                if (name.isBlank() || address.isBlank()) return null
+                val rssi = savedInstanceState.getInt("${prefix}_rssi", 0)
+                PendingAction.ConnectBike(ScannedBike(name = name, address = address, rssi = rssi))
+            }
+            ACTION_TYPE_RECONNECT_LAST_BIKE -> PendingAction.ReconnectLastBike
+            ACTION_TYPE_CONNECT_DEMO -> PendingAction.ConnectDemo
+            else -> null
+        }
     }
 
     private fun hasRequestedNotificationPermission(): Boolean {
@@ -233,9 +292,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private sealed interface PendingAction {
+        data object RequestBleOnly : PendingAction
+        data object Scan : PendingAction
+        data class ConnectBike(val bike: ScannedBike) : PendingAction
+        data object ReconnectLastBike : PendingAction
+        data object ConnectDemo : PendingAction
+
+        fun requiresBlePermission(): Boolean = when (this) {
+            RequestBleOnly, Scan, is ConnectBike, ReconnectLastBike -> true
+            ConnectDemo -> false
+        }
+
+        fun requiresOptionalNotificationPermission(): Boolean = when (this) {
+            is ConnectBike, ReconnectLastBike, ConnectDemo -> true
+            RequestBleOnly, Scan -> false
+        }
+    }
+
     private companion object {
         const val PREFS_UI = "domex_ui_prefs"
         const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
+        const val KEY_PREFIX_PENDING_BLE = "pending_ble"
+        const val KEY_PREFIX_PENDING_NOTIF = "pending_notif"
+        const val ACTION_TYPE_REQUEST_BLE_ONLY = "REQUEST_BLE_ONLY"
+        const val ACTION_TYPE_SCAN = "SCAN"
+        const val ACTION_TYPE_CONNECT_BIKE = "CONNECT_BIKE"
+        const val ACTION_TYPE_RECONNECT_LAST_BIKE = "RECONNECT_LAST_BIKE"
+        const val ACTION_TYPE_CONNECT_DEMO = "CONNECT_DEMO"
     }
 }
 
@@ -270,6 +354,7 @@ private fun DomexBikeShell(
     onConnectBike: (ScannedBike) -> Unit,
     onReconnectLastBike: () -> Unit,
     onConnectDemo: () -> Unit,
+    onRetry: () -> Unit,
     onCancelConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onStepResistance: (Int) -> Unit,
@@ -288,6 +373,19 @@ private fun DomexBikeShell(
     onEmitDemoConsoleButton: (ConsoleButton) -> Unit,
     onSimulateDemoDrop: () -> Unit
 ) {
+    var ridePage by rememberSaveable { mutableIntStateOf(0) }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+
+    val connectionState = uiState.session.connectionState
+    val isInRide = connectionState is ConnectionState.Connected ||
+        connectionState is ConnectionState.Reconnecting
+    LaunchedEffect(isInRide) {
+        if (!isInRide) {
+            ridePage = 0
+            showResetDialog = false
+        }
+    }
+
     if (uiState.showSettings) {
         SettingsScreen(
             uiState = uiState,
@@ -304,16 +402,17 @@ private fun DomexBikeShell(
         return
     }
 
-    val connectionState = uiState.session.connectionState
-    if (connectionState is ConnectionState.Connected ||
-        connectionState is ConnectionState.Reconnecting
-    ) {
+    if (isInRide) {
         RideScreen(
             uiState = uiState,
             layoutMode = resolveRideLayoutMode(
                 widthSizeClass = windowSizeClass.widthSizeClass,
                 heightSizeClass = windowSizeClass.heightSizeClass
             ),
+            ridePage = ridePage,
+            onRidePageChange = { ridePage = it },
+            showResetDialog = showResetDialog,
+            onShowResetDialogChange = { showResetDialog = it },
             onStepResistance = onStepResistance,
             onSetResistance = onSetResistance,
             onCyclePrimaryStat = onCyclePrimaryStat,
@@ -333,6 +432,7 @@ private fun DomexBikeShell(
             onReconnectLastBike = onReconnectLastBike,
             onConnectDemo = onConnectDemo,
             onCancelConnect = onCancelConnect,
+            onRetry = onRetry,
             onOpenSettings = onOpenSettings
         )
     }

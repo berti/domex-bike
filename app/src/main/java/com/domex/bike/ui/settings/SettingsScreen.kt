@@ -88,6 +88,8 @@ fun SettingsScreen(
     val session = uiState.session
     val isSimulated = session.transportType == BikeTransportType.SIMULATED
     val isConnected = session.connectionState is ConnectionState.Connected
+    val showDemoControls = isSimulated &&
+        (isConnected || session.connectionState is ConnectionState.Reconnecting)
     var logsExpanded by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -228,7 +230,7 @@ fun SettingsScreen(
                     }
                 }
 
-                if (isSimulated) {
+                if (showDemoControls) {
                     item(key = "demo_controls") {
                         SettingsSectionCard(title = stringResource(R.string.settings_section_demo)) {
                             Row(

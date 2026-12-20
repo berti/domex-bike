@@ -68,6 +68,7 @@ fun ConnectScreen(
     onReconnectLastBike: () -> Unit,
     onConnectDemo: () -> Unit,
     onCancelConnect: () -> Unit,
+    onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -154,13 +155,7 @@ fun ConnectScreen(
                         item(key = "error") {
                             ErrorBannerCard(
                                 message = connectionState.message,
-                                onRetry = {
-                                    if (lastBike != null) {
-                                        onReconnectLastBike()
-                                    } else {
-                                        onStartScan()
-                                    }
-                                }
+                                onRetry = onRetry
                             )
                         }
                     }
@@ -278,7 +273,8 @@ private fun ConnectingCard(
             if (connectionState is ConnectionState.Connecting && connectionState.maxAttempts > 1) {
                 LinearProgressIndicator(
                     progress = {
-                        connectionState.attempt.toFloat() / connectionState.maxAttempts.toFloat()
+                        (connectionState.attempt.toFloat() / connectionState.maxAttempts.toFloat())
+                            .coerceIn(0f, 1f)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,

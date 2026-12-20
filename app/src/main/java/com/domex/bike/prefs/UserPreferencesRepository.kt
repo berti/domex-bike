@@ -3,9 +3,12 @@ package com.domex.bike.prefs
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 class UserPreferencesRepository(
     private val dataStore: DataStore<Preferences>
@@ -19,7 +22,15 @@ class UserPreferencesRepository(
         val LAST_BIKE_ADDRESS = stringPreferencesKey("last_bike_address")
     }
 
-    val preferences: Flow<UserPreferences> = dataStore.data.map { prefs ->
+    val preferences: Flow<UserPreferences> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { prefs ->
         val bikeName = prefs[Keys.LAST_BIKE_NAME]
         val bikeAddress = prefs[Keys.LAST_BIKE_ADDRESS]
         val lastBike = if (!bikeName.isNullOrBlank() && !bikeAddress.isNullOrBlank()) {

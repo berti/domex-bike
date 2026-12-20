@@ -43,7 +43,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -65,6 +67,10 @@ import com.domex.bike.ui.MainUiState
 fun RideScreen(
     uiState: MainUiState,
     layoutMode: RideLayoutMode,
+    ridePage: Int,
+    onRidePageChange: (Int) -> Unit,
+    showResetDialog: Boolean,
+    onShowResetDialogChange: (Boolean) -> Unit,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
@@ -164,12 +170,15 @@ fun RideScreen(
             when (layoutMode) {
                 RideLayoutMode.PORTRAIT_PHONE -> PortraitPhoneRideLayout(
                     uiState = uiState,
+                    ridePage = ridePage,
+                    onRidePageChange = onRidePageChange,
                     controlsEnabled = controlsEnabled,
                     onStepResistance = onStepResistance,
                     onSetResistance = onSetResistance,
                     onCyclePrimaryStat = onCyclePrimaryStat,
                     onTogglePause = onTogglePause,
                     onResetSession = onResetSession,
+                    onRequestResetDialog = { onShowResetDialogChange(true) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -177,12 +186,15 @@ fun RideScreen(
 
                 RideLayoutMode.LANDSCAPE_PHONE -> LandscapePhoneRideLayout(
                     uiState = uiState,
+                    ridePage = ridePage,
+                    onRidePageChange = onRidePageChange,
                     controlsEnabled = controlsEnabled,
                     onStepResistance = onStepResistance,
                     onSetResistance = onSetResistance,
                     onCyclePrimaryStat = onCyclePrimaryStat,
                     onTogglePause = onTogglePause,
                     onResetSession = onResetSession,
+                    onRequestResetDialog = { onShowResetDialogChange(true) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -196,12 +208,25 @@ fun RideScreen(
                     onCyclePrimaryStat = onCyclePrimaryStat,
                     onTogglePause = onTogglePause,
                     onResetSession = onResetSession,
+                    onRequestResetDialog = { onShowResetDialogChange(true) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 )
             }
         }
+    }
+
+    if (showResetDialog) {
+        ResetSessionDialog(
+            onConfirm = {
+                onShowResetDialogChange(false)
+                onResetSession()
+            },
+            onDismiss = {
+                onShowResetDialogChange(false)
+            }
+        )
     }
 }
 
@@ -306,17 +331,34 @@ private fun ReconnectingBanner(
 @Composable
 private fun PortraitPhoneRideLayout(
     uiState: MainUiState,
+    ridePage: Int,
+    onRidePageChange: (Int) -> Unit,
     controlsEnabled: Boolean,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
+    onRequestResetDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
     val units = uiState.preferences.unitSystem
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(
+        initialPage = ridePage.coerceIn(0, 1),
+        pageCount = { 2 }
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            onRidePageChange(page)
+        }
+    }
+    LaunchedEffect(ridePage) {
+        val target = ridePage.coerceIn(0, 1)
+        if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(target)
+        }
+    }
 
     Column(modifier = modifier) {
         HorizontalPager(
@@ -423,6 +465,7 @@ private fun PortraitPhoneRideLayout(
                             elapsedSeconds = session.elapsedSeconds,
                             onTogglePause = onTogglePause,
                             onResetSession = onResetSession,
+                            onRequestResetDialog = onRequestResetDialog,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -443,17 +486,34 @@ private fun PortraitPhoneRideLayout(
 @Composable
 private fun LandscapePhoneRideLayout(
     uiState: MainUiState,
+    ridePage: Int,
+    onRidePageChange: (Int) -> Unit,
     controlsEnabled: Boolean,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
+    onRequestResetDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
     val units = uiState.preferences.unitSystem
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(
+        initialPage = ridePage.coerceIn(0, 1),
+        pageCount = { 2 }
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            onRidePageChange(page)
+        }
+    }
+    LaunchedEffect(ridePage) {
+        val target = ridePage.coerceIn(0, 1)
+        if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
+            pagerState.scrollToPage(target)
+        }
+    }
 
     Column(modifier = modifier) {
         HorizontalPager(
@@ -560,6 +620,7 @@ private fun LandscapePhoneRideLayout(
                                         elapsedSeconds = session.elapsedSeconds,
                                         onTogglePause = onTogglePause,
                                         onResetSession = onResetSession,
+                                        onRequestResetDialog = onRequestResetDialog,
                                         stacked = true,
                                         modifier = slotModifier
                                     )
@@ -595,6 +656,7 @@ private fun TabletRideLayout(
     onCyclePrimaryStat: () -> Unit,
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
+    onRequestResetDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
@@ -680,6 +742,7 @@ private fun TabletRideLayout(
                     elapsedSeconds = session.elapsedSeconds,
                     onTogglePause = onTogglePause,
                     onResetSession = onResetSession,
+                    onRequestResetDialog = onRequestResetDialog,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -785,6 +848,7 @@ private fun TabletRideLayout(
                             elapsedSeconds = session.elapsedSeconds,
                             onTogglePause = onTogglePause,
                             onResetSession = onResetSession,
+                            onRequestResetDialog = onRequestResetDialog,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
