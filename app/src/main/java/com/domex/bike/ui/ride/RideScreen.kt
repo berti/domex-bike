@@ -402,7 +402,7 @@ private fun PortraitPhoneRideLayout(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            val canFillRows = maxHeight >= 416.dp
+                            val canFillRows = maxHeight >= 452.dp
                             FullStatsGrid(
                                 session = session,
                                 unitSystem = units,
@@ -464,76 +464,113 @@ private fun LandscapePhoneRideLayout(
         ) { page ->
             when (page) {
                 0 -> {
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
-                        ResistanceControlCard(
-                            targetResistance = session.targetResistance,
-                            reportedResistance = session.telemetry.resistance,
-                            enabled = controlsEnabled,
-                            horizontalControls = true,
-                            onStepResistance = onStepResistance,
-                            onSetResistance = onSetResistance,
-                            modifier = Modifier
-                                .weight(0.58f)
-                                .fillMaxHeight()
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .weight(0.42f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        val useScrollFallback = shouldScrollLandscapePhone(maxHeight.value)
+                        val rowModifier = if (useScrollFallback) {
+                            Modifier
+                                .fillMaxWidth()
+                                .height(LANDSCAPE_PHONE_MIN_INNER_HEIGHT_DP.dp)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Box(
+                            modifier = if (useScrollFallback) {
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
                         ) {
-                            PrimaryStatCard(
-                                primaryStat = uiState.preferences.primaryStat,
-                                session = session,
-                                unitSystem = units,
-                                onCyclePrimaryStat = onCyclePrimaryStat,
-                                compact = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            )
-                            TimeStatCard(
-                                elapsedSeconds = session.elapsedSeconds,
-                                compact = true,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            )
+                            Row(
+                                modifier = rowModifier,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                ResistanceControlCard(
+                                    targetResistance = session.targetResistance,
+                                    reportedResistance = session.telemetry.resistance,
+                                    enabled = controlsEnabled,
+                                    horizontalControls = true,
+                                    onStepResistance = onStepResistance,
+                                    onSetResistance = onSetResistance,
+                                    modifier = Modifier
+                                        .weight(0.58f)
+                                        .fillMaxHeight()
+                                )
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.42f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PrimaryStatCard(
+                                        primaryStat = uiState.preferences.primaryStat,
+                                        session = session,
+                                        unitSystem = units,
+                                        onCyclePrimaryStat = onCyclePrimaryStat,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    )
+                                    TimeStatCard(
+                                        elapsedSeconds = session.elapsedSeconds,
+                                        compact = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 else -> {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
-                        FullStatsGrid(
-                            session = session,
-                            unitSystem = units,
-                            columns = 4,
-                            includeTime = true,
-                            compact = true,
-                            fillRows = true,
-                            controlsSlot = { slotModifier ->
-                                SessionControlsRow(
-                                    timerStatus = session.timerStatus,
-                                    elapsedSeconds = session.elapsedSeconds,
-                                    onTogglePause = onTogglePause,
-                                    onResetSession = onResetSession,
-                                    stacked = true,
-                                    modifier = slotModifier
-                                )
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val useScrollFallback = shouldScrollLandscapePhone(maxHeight.value)
+                        Box(
+                            modifier = if (useScrollFallback) {
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                        ) {
+                            FullStatsGrid(
+                                session = session,
+                                unitSystem = units,
+                                columns = 4,
+                                includeTime = true,
+                                compact = true,
+                                fillRows = !useScrollFallback,
+                                controlsSlot = { slotModifier ->
+                                    SessionControlsRow(
+                                        timerStatus = session.timerStatus,
+                                        elapsedSeconds = session.elapsedSeconds,
+                                        onTogglePause = onTogglePause,
+                                        onResetSession = onResetSession,
+                                        stacked = true,
+                                        modifier = slotModifier
+                                    )
+                                },
+                                modifier = if (useScrollFallback) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -568,11 +605,14 @@ private fun TabletRideLayout(
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        val isPortraitTablet = maxHeight > maxWidth
+        val layoutConfig = resolveTabletLayoutConfig(
+            innerWidthDp = maxWidth.value,
+            innerHeightDp = maxHeight.value
+        )
 
-        if (isPortraitTablet) {
-            val horizontalResistance = maxHeight < 820.dp
-            val useScrollFallback = maxHeight < 620.dp
+        if (layoutConfig.isPortrait) {
+            val horizontalResistance = layoutConfig.horizontalResistance
+            val useScrollFallback = layoutConfig.useScrollFallback
             val columnModifier = if (useScrollFallback) {
                 Modifier
                     .fillMaxWidth()
@@ -619,7 +659,7 @@ private fun TabletRideLayout(
                         .fillMaxWidth()
                         .then(
                             if (useScrollFallback) {
-                                Modifier.height(if (horizontalResistance) 220.dp else 360.dp)
+                                Modifier.height(if (horizontalResistance) 236.dp else 360.dp)
                             } else {
                                 Modifier.weight(1f)
                             }
@@ -644,81 +684,110 @@ private fun TabletRideLayout(
                 )
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                ResistanceControlCard(
-                    targetResistance = session.targetResistance,
-                    reportedResistance = session.telemetry.resistance,
-                    enabled = controlsEnabled,
-                    horizontalControls = false,
-                    onStepResistance = onStepResistance,
-                    onSetResistance = onSetResistance,
-                    modifier = Modifier
-                        .weight(0.45f)
-                        .fillMaxHeight()
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(0.55f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+            val useOuterScroll = layoutConfig.useScrollFallback
+            val outerContainerModifier = if (useOuterScroll) {
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxSize()
+            }
+            val rowModifier = if (useOuterScroll) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(416.dp)
+            } else {
+                Modifier.fillMaxSize()
+            }
+            Box(modifier = outerContainerModifier) {
+                Row(
+                    modifier = rowModifier,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    Row(
+                    ResistanceControlCard(
+                        targetResistance = session.targetResistance,
+                        reportedResistance = session.telemetry.resistance,
+                        enabled = controlsEnabled,
+                        horizontalControls = layoutConfig.horizontalResistance,
+                        onStepResistance = onStepResistance,
+                        onSetResistance = onSetResistance,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 124.dp, max = 164.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        PrimaryStatCard(
-                            primaryStat = uiState.preferences.primaryStat,
-                            session = session,
-                            unitSystem = units,
-                            onCyclePrimaryStat = onCyclePrimaryStat,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        )
-                        TimeStatCard(
-                            elapsedSeconds = session.elapsedSeconds,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        )
-                    }
-
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        val canFillRows = maxHeight >= 200.dp
-                        FullStatsGrid(
-                            session = session,
-                            unitSystem = units,
-                            columns = 3,
-                            includeTime = false,
-                            excludedStat = uiState.preferences.primaryStat,
-                            fillRows = canFillRows,
-                            modifier = if (canFillRows) {
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
-                            }
-                        )
-                    }
-
-                    SessionControlsRow(
-                        timerStatus = session.timerStatus,
-                        elapsedSeconds = session.elapsedSeconds,
-                        onTogglePause = onTogglePause,
-                        onResetSession = onResetSession,
-                        modifier = Modifier.fillMaxWidth()
+                            .weight(0.45f)
+                            .fillMaxHeight()
                     )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(0.55f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 124.dp, max = 164.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            PrimaryStatCard(
+                                primaryStat = uiState.preferences.primaryStat,
+                                session = session,
+                                unitSystem = units,
+                                onCyclePrimaryStat = onCyclePrimaryStat,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            TimeStatCard(
+                                elapsedSeconds = session.elapsedSeconds,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+
+                        if (useOuterScroll) {
+                            FullStatsGrid(
+                                session = session,
+                                unitSystem = units,
+                                columns = 3,
+                                includeTime = false,
+                                excludedStat = uiState.preferences.primaryStat,
+                                fillRows = false,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
+                                val canFillRows = maxHeight >= 220.dp
+                                FullStatsGrid(
+                                    session = session,
+                                    unitSystem = units,
+                                    columns = 3,
+                                    includeTime = false,
+                                    excludedStat = uiState.preferences.primaryStat,
+                                    fillRows = canFillRows,
+                                    modifier = if (canFillRows) {
+                                        Modifier.fillMaxSize()
+                                    } else {
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState())
+                                    }
+                                )
+                            }
+                        }
+
+                        SessionControlsRow(
+                            timerStatus = session.timerStatus,
+                            elapsedSeconds = session.elapsedSeconds,
+                            onTogglePause = onTogglePause,
+                            onResetSession = onResetSession,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }

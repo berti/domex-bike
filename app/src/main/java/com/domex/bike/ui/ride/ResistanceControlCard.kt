@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,6 +107,7 @@ fun ResistanceControlCard(
                 .weightOrWrapPadding(horizontalControls)
         ) {
             val hasBoundedHeight = constraints.hasBoundedHeight
+            val cardMaxWidth = maxWidth
             val cardMaxHeight = maxHeight
             val tightVertical = horizontalControls || (hasBoundedHeight && cardMaxHeight < 300.dp)
 
@@ -178,7 +180,8 @@ fun ResistanceControlCard(
                             ResistanceReadout(
                                 level = displayedLevel,
                                 enabled = enabled,
-                                compact = true
+                                compact = true,
+                                narrow = cardMaxWidth < 260.dp
                             )
                             AdjustingHintSlot(
                                 showHint = showAdjustingHint,
@@ -322,10 +325,19 @@ private fun Modifier.weightOrWrapPadding(compact: Boolean): Modifier =
 private fun ResistanceReadout(
     level: Int,
     enabled: Boolean,
-    compact: Boolean
+    compact: Boolean,
+    narrow: Boolean = false
 ) {
-    val fontSize = if (compact) 64.sp else 92.sp
-    val lineHeight = if (compact) 68.sp else 96.sp
+    val fontSize = when {
+        compact && narrow -> 52.sp
+        compact -> 64.sp
+        else -> 92.sp
+    }
+    val lineHeight = when {
+        compact && narrow -> 56.sp
+        compact -> 68.sp
+        else -> 96.sp
+    }
     Text(
         text = level.toString(),
         style = MaterialTheme.typography.displayLarge.copy(
@@ -368,7 +380,8 @@ private fun AdjustingHintSlot(
                     fontFeatureSettings = "tnum"
                 ),
                 color = MaterialTheme.colorScheme.tertiary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -323,13 +323,20 @@ fun FullStatsGrid(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
+        val fallbackRowHeight = when {
+            controlsSlot != null -> 110.dp
+            compact -> 96.dp
+            else -> 104.dp
+        }
         rows.forEach { rowItems ->
             val rowModifier = if (fillRows) {
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
             } else {
-                Modifier.fillMaxWidth()
+                Modifier
+                    .fillMaxWidth()
+                    .height(fallbackRowHeight)
             }
             Row(
                 modifier = rowModifier,
@@ -338,7 +345,7 @@ fun FullStatsGrid(
                 rowItems.forEach { cell ->
                     val cellModifier = Modifier
                         .weight(1f)
-                        .then(if (fillRows) Modifier.fillMaxHeight() else Modifier.heightIn(min = 92.dp))
+                        .fillMaxHeight()
                     when (cell) {
                         is GridCell.Metric -> MetricTileCard(
                             stat = cell.display,

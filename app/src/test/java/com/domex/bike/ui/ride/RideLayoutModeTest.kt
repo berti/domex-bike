@@ -3,6 +3,8 @@ package com.domex.bike.ui.ride
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RideLayoutModeTest {
@@ -37,5 +39,48 @@ class RideLayoutModeTest {
             RideLayoutMode.TABLET,
             resolveRideLayoutMode(WindowWidthSizeClass.Expanded, WindowHeightSizeClass.Expanded)
         )
+    }
+
+    @Test fun portraitTablet_closesClippingWindowBetween620And719dp() {
+        listOf(620f, 660f, 704f, 719f).forEach { height ->
+            val config = resolveTabletLayoutConfig(innerWidthDp = 560f, innerHeightDp = height)
+            assertTrue("Expected portrait tablet at height=$height", config.isPortrait)
+            assertTrue("Expected scroll fallback at height=$height", config.useScrollFallback)
+            assertTrue("Expected horizontal resistance at height=$height", config.horizontalResistance)
+        }
+
+        val at720 = resolveTabletLayoutConfig(innerWidthDp = 560f, innerHeightDp = 720f)
+        assertTrue(at720.isPortrait)
+        assertFalse(at720.useScrollFallback)
+        assertTrue(at720.horizontalResistance)
+
+        val at860 = resolveTabletLayoutConfig(innerWidthDp = 600f, innerHeightDp = 860f)
+        assertTrue(at860.isPortrait)
+        assertFalse(at860.useScrollFallback)
+        assertFalse(at860.horizontalResistance)
+    }
+
+    @Test fun landscapePhone_scrollsBelow236dpInnerHeight() {
+        assertTrue(shouldScrollLandscapePhone(208f))
+        assertTrue(shouldScrollLandscapePhone(235f))
+        assertFalse(shouldScrollLandscapePhone(236f))
+        assertFalse(shouldScrollLandscapePhone(280f))
+    }
+
+    @Test fun landscapeTablet_switchesResistanceAndScrollWhenShort() {
+        val tight = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = 316f)
+        assertFalse(tight.isPortrait)
+        assertTrue(tight.horizontalResistance)
+        assertFalse(tight.useScrollFallback)
+
+        val extreme = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = 220f)
+        assertFalse(extreme.isPortrait)
+        assertTrue(extreme.horizontalResistance)
+        assertTrue(extreme.useScrollFallback)
+
+        val roomy = resolveTabletLayoutConfig(innerWidthDp = 1024f, innerHeightDp = 360f)
+        assertFalse(roomy.isPortrait)
+        assertFalse(roomy.horizontalResistance)
+        assertFalse(roomy.useScrollFallback)
     }
 }
