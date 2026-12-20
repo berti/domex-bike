@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -393,7 +392,7 @@ private fun PortraitPhoneRideLayout(
                                         if (useScrollFallback) {
                                             Modifier.height(132.dp)
                                         } else {
-                                            Modifier.weight(0.32f)
+                                            Modifier.weight(0.28f)
                                         }
                                     ),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -428,7 +427,7 @@ private fun PortraitPhoneRideLayout(
                                         if (useScrollFallback) {
                                             Modifier.height(360.dp)
                                         } else {
-                                            Modifier.weight(0.68f)
+                                            Modifier.weight(0.72f)
                                         }
                                     )
                             )
@@ -437,36 +436,35 @@ private fun PortraitPhoneRideLayout(
                 }
 
                 else -> {
-                    Column(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            val canFillRows = maxHeight >= 452.dp
-                            FullStatsGrid(
-                                session = session,
-                                unitSystem = units,
-                                columns = 2,
-                                includeTime = true,
-                                fillRows = canFillRows,
-                                modifier = if (canFillRows) {
-                                    Modifier.fillMaxSize()
-                                } else {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .verticalScroll(rememberScrollState())
-                                }
-                            )
-                        }
-                        SessionControlsRow(
-                            timerStatus = session.timerStatus,
-                            elapsedSeconds = session.elapsedSeconds,
-                            onTogglePause = onTogglePause,
-                            onResetSession = onResetSession,
-                            onRequestResetDialog = onRequestResetDialog,
-                            modifier = Modifier.fillMaxWidth()
+                        val canFillRows = maxHeight >= 452.dp
+                        FullStatsGrid(
+                            session = session,
+                            unitSystem = units,
+                            columns = 2,
+                            includeTime = true,
+                            fillRows = canFillRows,
+                            controlsSlot = { slotModifier ->
+                                SessionControlsRow(
+                                    timerStatus = session.timerStatus,
+                                    elapsedSeconds = session.elapsedSeconds,
+                                    onTogglePause = onTogglePause,
+                                    onResetSession = onResetSession,
+                                    onRequestResetDialog = onRequestResetDialog,
+                                    modifier = slotModifier
+                                )
+                            },
+                            modifier = if (canFillRows) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                            }
                         )
                     }
                 }
@@ -573,14 +571,12 @@ private fun LandscapePhoneRideLayout(
                                         session = session,
                                         unitSystem = units,
                                         onCyclePrimaryStat = onCyclePrimaryStat,
-                                        compact = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxWidth()
                                     )
                                     TimeStatCard(
                                         elapsedSeconds = session.elapsedSeconds,
-                                        compact = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxWidth()
@@ -621,7 +617,6 @@ private fun LandscapePhoneRideLayout(
                                         onTogglePause = onTogglePause,
                                         onResetSession = onResetSession,
                                         onRequestResetDialog = onRequestResetDialog,
-                                        stacked = true,
                                         modifier = slotModifier
                                     )
                                 },
@@ -690,7 +685,13 @@ private fun TabletRideLayout(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 128.dp, max = 160.dp),
+                        .then(
+                            if (useScrollFallback) {
+                                Modifier.height(140.dp)
+                            } else {
+                                Modifier.weight(0.20f)
+                            }
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     PrimaryStatCard(
@@ -723,7 +724,7 @@ private fun TabletRideLayout(
                             if (useScrollFallback) {
                                 Modifier.height(if (horizontalResistance) 236.dp else 360.dp)
                             } else {
-                                Modifier.weight(1f)
+                                Modifier.weight(0.46f)
                             }
                         )
                 )
@@ -734,16 +735,20 @@ private fun TabletRideLayout(
                     columns = 3,
                     includeTime = false,
                     excludedStat = uiState.preferences.primaryStat,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                SessionControlsRow(
-                    timerStatus = session.timerStatus,
-                    elapsedSeconds = session.elapsedSeconds,
-                    onTogglePause = onTogglePause,
-                    onResetSession = onResetSession,
-                    onRequestResetDialog = onRequestResetDialog,
-                    modifier = Modifier.fillMaxWidth()
+                    fillRows = !useScrollFallback,
+                    controlsSlot = { slotModifier ->
+                        SessionControlsRow(
+                            timerStatus = session.timerStatus,
+                            elapsedSeconds = session.elapsedSeconds,
+                            onTogglePause = onTogglePause,
+                            onResetSession = onResetSession,
+                            onRequestResetDialog = onRequestResetDialog,
+                            modifier = slotModifier
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (useScrollFallback) Modifier else Modifier.weight(0.34f))
                 )
             }
         } else {
@@ -788,7 +793,13 @@ private fun TabletRideLayout(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 124.dp, max = 164.dp),
+                                .then(
+                                    if (useOuterScroll) {
+                                        Modifier.height(148.dp)
+                                    } else {
+                                        Modifier.weight(0.36f)
+                                    }
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             PrimaryStatCard(
@@ -816,12 +827,22 @@ private fun TabletRideLayout(
                                 includeTime = false,
                                 excludedStat = uiState.preferences.primaryStat,
                                 fillRows = false,
+                                controlsSlot = { slotModifier ->
+                                    SessionControlsRow(
+                                        timerStatus = session.timerStatus,
+                                        elapsedSeconds = session.elapsedSeconds,
+                                        onTogglePause = onTogglePause,
+                                        onResetSession = onResetSession,
+                                        onRequestResetDialog = onRequestResetDialog,
+                                        modifier = slotModifier
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
                             BoxWithConstraints(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.64f)
                                     .fillMaxWidth()
                             ) {
                                 val canFillRows = maxHeight >= 220.dp
@@ -832,6 +853,16 @@ private fun TabletRideLayout(
                                     includeTime = false,
                                     excludedStat = uiState.preferences.primaryStat,
                                     fillRows = canFillRows,
+                                    controlsSlot = { slotModifier ->
+                                        SessionControlsRow(
+                                            timerStatus = session.timerStatus,
+                                            elapsedSeconds = session.elapsedSeconds,
+                                            onTogglePause = onTogglePause,
+                                            onResetSession = onResetSession,
+                                            onRequestResetDialog = onRequestResetDialog,
+                                            modifier = slotModifier
+                                        )
+                                    },
                                     modifier = if (canFillRows) {
                                         Modifier.fillMaxSize()
                                     } else {
@@ -842,15 +873,6 @@ private fun TabletRideLayout(
                                 )
                             }
                         }
-
-                        SessionControlsRow(
-                            timerStatus = session.timerStatus,
-                            elapsedSeconds = session.elapsedSeconds,
-                            onTogglePause = onTogglePause,
-                            onResetSession = onResetSession,
-                            onRequestResetDialog = onRequestResetDialog,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }

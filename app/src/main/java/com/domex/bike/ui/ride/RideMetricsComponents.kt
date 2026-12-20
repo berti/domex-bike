@@ -104,8 +104,7 @@ fun PrimaryStatCard(
     session: RideSessionState,
     unitSystem: UnitSystem,
     onCyclePrimaryStat: () -> Unit,
-    modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") compact: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val stat = statDisplayFor(primaryStat, session, unitSystem)
     val tapHint = stringResource(R.string.hint_tap_to_cycle)
@@ -213,8 +212,7 @@ fun PrimaryStatCard(
 @Composable
 fun TimeStatCard(
     elapsedSeconds: Int,
-    modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") compact: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val formatted = UnitFormatter.formatElapsed(elapsedSeconds)
 
@@ -454,8 +452,7 @@ fun SessionControlsRow(
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
     onRequestResetDialog: () -> Unit,
-    modifier: Modifier = Modifier,
-    stacked: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val primaryIcon = if (timerStatus == TimerStatus.RUNNING) {
         Icons.Rounded.Pause
@@ -476,121 +473,69 @@ fun SessionControlsRow(
         }
     }
 
-    if (stacked) {
-        BoxWithConstraints(modifier = modifier) {
-            val roomy = maxHeight >= 130.dp && maxWidth >= 150.dp
-            val buttonTextStyle = if (roomy) {
-                MaterialTheme.typography.titleMedium
-            } else {
-                MaterialTheme.typography.labelLarge
-            }
-            val iconSize = if (roomy) 20.dp else 18.dp
-            val iconGap = if (roomy) 6.dp else 4.dp
-
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onTogglePause,
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(
-                        imageVector = primaryIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(iconSize)
-                    )
-                    Spacer(modifier = Modifier.width(iconGap))
-                    Text(
-                        text = stringResource(primaryLabelRes),
-                        style = buttonTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onResetClick,
-                    shape = RoundedCornerShape(18.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.RestartAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(iconSize)
-                    )
-                    Spacer(modifier = Modifier.width(iconGap))
-                    Text(
-                        text = stringResource(R.string.action_reset),
-                        style = buttonTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+    BoxWithConstraints(modifier = modifier) {
+        val roomy = maxHeight >= 130.dp && maxWidth >= 150.dp
+        val buttonTextStyle = if (roomy) {
+            MaterialTheme.typography.titleMedium
+        } else {
+            MaterialTheme.typography.labelLarge
         }
-    } else {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        val iconSize = if (roomy) 20.dp else 18.dp
+        val iconGap = if (roomy) 6.dp else 4.dp
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
                 onClick = onTogglePause,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier = Modifier
+                    .fillMaxWidth()
                     .weight(1f)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 Icon(
                     imageVector = primaryIcon,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(iconSize)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(iconGap))
                 Text(
                     text = stringResource(primaryLabelRes),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = buttonTextStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             OutlinedButton(
                 onClick = onResetClick,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 modifier = Modifier
+                    .fillMaxWidth()
                     .weight(1f)
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = 48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(iconSize)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(iconGap))
                 Text(
                     text = stringResource(R.string.action_reset),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = buttonTextStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
-
 }
 
 @Composable
