@@ -1,5 +1,6 @@
 package com.domex.bike.ui.ride
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -398,15 +400,31 @@ private fun ResistanceStepButton(
     val contentDesc = stringResource(
         if (isIncrease) R.string.cd_increase_resistance else R.string.cd_decrease_resistance
     )
+    val colorScheme = MaterialTheme.colorScheme
+    val isLightTheme = colorScheme.background.luminance() > 0.5f
+
+    val containerColor = when {
+        isIncrease -> colorScheme.primary
+        isLightTheme -> colorScheme.surface
+        else -> colorScheme.surfaceContainerHighest
+    }
+    val contentColor = if (isIncrease) colorScheme.onPrimary else colorScheme.onSurface
+    val border = when {
+        !enabled -> BorderStroke(1.dp, colorScheme.outlineVariant)
+        isIncrease -> null
+        else -> BorderStroke(1.5.dp, colorScheme.onSurfaceVariant.copy(alpha = 0.55f))
+    }
+
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(24.dp),
+        border = border,
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
+            disabledContentColor = colorScheme.onSurface.copy(alpha = 0.35f)
         ),
         contentPadding = PaddingValues(0.dp),
         modifier = modifier
@@ -414,7 +432,7 @@ private fun ResistanceStepButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDesc,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(48.dp)
         )
     }
 }
