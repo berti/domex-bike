@@ -12,8 +12,7 @@ enum class RideLayoutMode {
 internal const val LANDSCAPE_PHONE_MIN_INNER_HEIGHT_DP = 236f
 internal const val PORTRAIT_TABLET_SCROLL_THRESHOLD_DP = 720f
 internal const val PORTRAIT_TABLET_HORIZONTAL_RESISTANCE_THRESHOLD_DP = 860f
-internal const val LANDSCAPE_TABLET_HORIZONTAL_RESISTANCE_THRESHOLD_DP = 360f
-internal const val LANDSCAPE_TABLET_SCROLL_THRESHOLD_DP = 236f
+internal const val LANDSCAPE_TABLET_SCROLL_THRESHOLD_DP = 476f
 
 internal data class TabletLayoutConfig(
     val isPortrait: Boolean,
@@ -47,7 +46,7 @@ internal fun resolveTabletLayoutConfig(
     } else {
         TabletLayoutConfig(
             isPortrait = false,
-            horizontalResistance = innerHeightDp < LANDSCAPE_TABLET_HORIZONTAL_RESISTANCE_THRESHOLD_DP,
+            horizontalResistance = false,
             useScrollFallback = innerHeightDp < LANDSCAPE_TABLET_SCROLL_THRESHOLD_DP
         )
     }

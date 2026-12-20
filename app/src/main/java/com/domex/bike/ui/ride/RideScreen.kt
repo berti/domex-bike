@@ -695,7 +695,7 @@ private fun TabletRideLayout(
             val rowModifier = if (useOuterScroll) {
                 Modifier
                     .fillMaxWidth()
-                    .height(416.dp)
+                    .height(LANDSCAPE_TABLET_SCROLL_THRESHOLD_DP.dp)
             } else {
                 Modifier.fillMaxSize()
             }

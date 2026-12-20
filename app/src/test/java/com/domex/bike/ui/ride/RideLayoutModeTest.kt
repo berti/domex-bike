@@ -67,18 +67,20 @@ class RideLayoutModeTest {
         assertFalse(shouldScrollLandscapePhone(280f))
     }
 
-    @Test fun landscapeTablet_switchesResistanceAndScrollWhenShort() {
-        val tight = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = 316f)
-        assertFalse(tight.isPortrait)
-        assertTrue(tight.horizontalResistance)
-        assertFalse(tight.useScrollFallback)
+    @Test fun landscapeTablet_scrollsBelow476dpWithStackedResistance() {
+        listOf(220f, 316f, 340f, 360f, 475f).forEach { height ->
+            val config = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = height)
+            assertFalse("Expected landscape tablet at height=$height", config.isPortrait)
+            assertFalse("Expected stacked resistance at height=$height", config.horizontalResistance)
+            assertTrue("Expected scroll fallback at height=$height", config.useScrollFallback)
+        }
 
-        val extreme = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = 220f)
-        assertFalse(extreme.isPortrait)
-        assertTrue(extreme.horizontalResistance)
-        assertTrue(extreme.useScrollFallback)
+        val at476 = resolveTabletLayoutConfig(innerWidthDp = 800f, innerHeightDp = 476f)
+        assertFalse(at476.isPortrait)
+        assertFalse(at476.horizontalResistance)
+        assertFalse(at476.useScrollFallback)
 
-        val roomy = resolveTabletLayoutConfig(innerWidthDp = 1024f, innerHeightDp = 360f)
+        val roomy = resolveTabletLayoutConfig(innerWidthDp = 1024f, innerHeightDp = 700f)
         assertFalse(roomy.isPortrait)
         assertFalse(roomy.horizontalResistance)
         assertFalse(roomy.useScrollFallback)
