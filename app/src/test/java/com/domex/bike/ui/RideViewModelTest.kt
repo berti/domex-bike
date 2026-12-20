@@ -63,9 +63,10 @@ class RideViewModelTest {
     @After
     fun tearDown() {
         runBlocking {
-            viewModelStore.clear()
             dataStoreScope.coroutineContext[Job]?.cancelAndJoin()
         }
+        viewModelStore.clear()
+        testDispatcher.scheduler.advanceUntilIdle()
         Dispatchers.resetMain()
     }
 

@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -20,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -28,7 +26,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
-import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
 import com.domex.bike.prefs.UnitSystem
@@ -136,12 +133,6 @@ class MainActivity : AppCompatActivity() {
                     onOpenSettings = viewModel::openSettings,
                     onCloseSettings = viewModel::closeSettings,
                     onSelectTheme = viewModel::setThemeMode,
-                    onSelectLanguage = { language ->
-                        viewModel.setLanguage(language)
-                        AppCompatDelegate.setApplicationLocales(
-                            LocaleListCompat.forLanguageTags(language.tag)
-                        )
-                    },
                     onSelectUnitSystem = viewModel::setUnitSystem,
                     onSelectPrimaryStat = viewModel::setPrimaryStat,
                     onClearLogs = viewModel::clearLogs,
@@ -365,7 +356,6 @@ private fun DomexBikeShell(
     onOpenSettings: () -> Unit,
     onCloseSettings: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
-    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
     onClearLogs: () -> Unit,
@@ -391,7 +381,6 @@ private fun DomexBikeShell(
             uiState = uiState,
             onClose = onCloseSettings,
             onSelectTheme = onSelectTheme,
-            onSelectLanguage = onSelectLanguage,
             onSelectUnitSystem = onSelectUnitSystem,
             onSelectPrimaryStat = onSelectPrimaryStat,
             onClearLogs = onClearLogs,

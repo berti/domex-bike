@@ -52,7 +52,6 @@ class UserPreferencesRepositoryTest {
         val repo = UserPreferencesRepository(createDataStore())
         val prefs = repo.preferences.first()
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
-        assertEquals(AppLanguage.SYSTEM, prefs.language)
         assertEquals(UnitSystem.METRIC, prefs.unitSystem)
         assertEquals(PrimaryStat.CADENCE, prefs.primaryStat)
         assertNull(prefs.lastBike)
@@ -63,9 +62,6 @@ class UserPreferencesRepositoryTest {
 
         repo.setThemeMode(ThemeMode.DARK)
         assertEquals(ThemeMode.DARK, repo.preferences.first().themeMode)
-
-        repo.setLanguage(AppLanguage.SPANISH)
-        assertEquals(AppLanguage.SPANISH, repo.preferences.first().language)
 
         repo.setUnitSystem(UnitSystem.IMPERIAL)
         assertEquals(UnitSystem.IMPERIAL, repo.preferences.first().unitSystem)
@@ -85,7 +81,6 @@ class UserPreferencesRepositoryTest {
         val dataStore = createDataStore()
         dataStore.edit { prefs ->
             prefs[stringPreferencesKey("theme_mode")] = "UNKNOWN_THEME"
-            prefs[stringPreferencesKey("language")] = "FRENCH"
             prefs[stringPreferencesKey("unit_system")] = "NAUTICAL"
             prefs[stringPreferencesKey("primary_stat")] = "ALTITUDE"
         }
@@ -93,7 +88,6 @@ class UserPreferencesRepositoryTest {
         val prefs = repo.preferences.first()
 
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
-        assertEquals(AppLanguage.SYSTEM, prefs.language)
         assertEquals(UnitSystem.METRIC, prefs.unitSystem)
         assertEquals(PrimaryStat.CADENCE, prefs.primaryStat)
     }

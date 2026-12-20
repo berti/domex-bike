@@ -6,13 +6,6 @@ enum class ThemeMode {
     LIGHT
 }
 
-enum class AppLanguage(val tag: String) {
-    SYSTEM(""),
-    ENGLISH("en"),
-    SPANISH("es"),
-    GERMAN("de")
-}
-
 enum class UnitSystem {
     METRIC,
     IMPERIAL
@@ -39,7 +32,6 @@ data class LastBike(
 
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val language: AppLanguage = AppLanguage.SYSTEM,
     val unitSystem: UnitSystem = UnitSystem.METRIC,
     val primaryStat: PrimaryStat = PrimaryStat.CADENCE,
     val lastBike: LastBike? = null

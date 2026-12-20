@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.domex.bike.R
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
-import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
 import com.domex.bike.prefs.UnitSystem
@@ -73,7 +72,6 @@ fun SettingsScreen(
     uiState: MainUiState,
     onClose: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
-    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
     onClearLogs: () -> Unit,
@@ -155,27 +153,6 @@ fun SettingsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        Text(
-                            text = stringResource(R.string.settings_language_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            AppLanguage.entries.forEach { language ->
-                                FilterChip(
-                                    selected = prefs.language == language,
-                                    onClick = { onSelectLanguage(language) },
-                                    label = { Text(text = stringResource(languageLabelRes(language))) }
-                                )
                             }
                         }
                     }
@@ -407,13 +384,6 @@ private fun themeLabelRes(mode: ThemeMode): Int = when (mode) {
     ThemeMode.SYSTEM -> R.string.theme_system
     ThemeMode.DARK -> R.string.theme_dark
     ThemeMode.LIGHT -> R.string.theme_light
-}
-
-private fun languageLabelRes(language: AppLanguage): Int = when (language) {
-    AppLanguage.SYSTEM -> R.string.language_system
-    AppLanguage.ENGLISH -> R.string.language_english
-    AppLanguage.SPANISH -> R.string.language_spanish
-    AppLanguage.GERMAN -> R.string.language_german
 }
 
 private fun unitSystemLabelRes(unitSystem: UnitSystem): Int = when (unitSystem) {

@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
-import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.LastBike
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
@@ -118,12 +117,6 @@ class RideViewModel(
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
             preferencesRepository.setThemeMode(mode)
-        }
-    }
-
-    fun setLanguage(language: AppLanguage) {
-        viewModelScope.launch {
-            preferencesRepository.setLanguage(language)
         }
     }
 

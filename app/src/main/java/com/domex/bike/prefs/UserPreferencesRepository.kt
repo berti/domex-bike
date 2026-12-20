@@ -15,7 +15,6 @@ class UserPreferencesRepository(
 ) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val LANGUAGE = stringPreferencesKey("language")
         val UNIT_SYSTEM = stringPreferencesKey("unit_system")
         val PRIMARY_STAT = stringPreferencesKey("primary_stat")
         val LAST_BIKE_NAME = stringPreferencesKey("last_bike_name")
@@ -41,7 +40,6 @@ class UserPreferencesRepository(
 
         UserPreferences(
             themeMode = enumValueOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
-            language = enumValueOrDefault(prefs[Keys.LANGUAGE], AppLanguage.SYSTEM),
             unitSystem = enumValueOrDefault(prefs[Keys.UNIT_SYSTEM], UnitSystem.METRIC),
             primaryStat = enumValueOrDefault(prefs[Keys.PRIMARY_STAT], PrimaryStat.CADENCE),
             lastBike = lastBike
@@ -50,10 +48,6 @@ class UserPreferencesRepository(
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
-    }
-
-    suspend fun setLanguage(language: AppLanguage) {
-        dataStore.edit { it[Keys.LANGUAGE] = language.name }
     }
 
     suspend fun setUnitSystem(unitSystem: UnitSystem) {

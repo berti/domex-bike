@@ -97,11 +97,6 @@
     <string name="theme_system">System</string>
     <string name="theme_dark">Dunkel</string>
     <string name="theme_light">Hell</string>
-    <string name="settings_language_label">Sprache</string>
-    <string name="language_system">System</string>
-    <string name="language_english">English</string>
-    <string name="language_spanish">Español</string>
-    <string name="language_german">Deutsch</string>
     <string name="settings_section_ride">Trainingseinstellungen</string>
     <string name="settings_units_label">Einheiten</string>
     <string name="units_metric">Metrisch (km/h, km)</string>

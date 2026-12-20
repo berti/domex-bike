@@ -6,20 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.domex.bike.MainActivity
 import com.domex.bike.R
 import com.domex.bike.ble.ConnectionState
-import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.prefs.UserPreferences
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.ui.format.UnitFormatter
-import java.util.Locale
 
 object RideNotificationFormatter {
     fun formatContentText(
@@ -40,25 +36,23 @@ object RideNotificationFormatter {
 
 class RideNotificationBuilder(private val context: Context) {
 
-    fun ensureChannel(language: AppLanguage = AppLanguage.SYSTEM) {
-        val resContext = localizedContext(language)
+    fun ensureChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            resContext.getString(R.string.notification_channel_name),
+            context.getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = resContext.getString(R.string.notification_channel_description)
+            description = context.getString(R.string.notification_channel_description)
             setShowBadge(false)
         }
         NotificationManagerCompat.from(context).createNotificationChannel(channel)
     }
 
     fun build(state: RideSessionState, prefs: UserPreferences): Notification {
-        val resContext = localizedContext(prefs.language)
-        val title = formatTitle(resContext, state.connectionState)
-        val statusLabel = formatStatusLabel(resContext, state)
-        val primaryStatText = formatPrimaryStat(resContext, state, prefs)
-        val resistanceLabel = resContext.getString(
+        val title = formatTitle(state.connectionState)
+        val statusLabel = formatStatusLabel(state)
+        val primaryStatText = formatPrimaryStat(state, prefs)
+        val resistanceLabel = context.getString(
             R.string.resistance_level_of_max,
             state.targetResistance,
             DomyosProtocol.MAX_RESISTANCE
@@ -103,23 +97,13 @@ class RideNotificationBuilder(private val context: Context) {
             .setContentIntent(contentPendingIntent)
             .addAction(
                 0,
-                resContext.getString(R.string.notification_action_disconnect),
+                context.getString(R.string.notification_action_disconnect),
                 disconnectPendingIntent
             )
             .build()
     }
 
-    private fun localizedContext(language: AppLanguage): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || language.tag.isEmpty()) {
-            return context
-        }
-        val config = Configuration(context.resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(language.tag))
-        }
-        return context.createConfigurationContext(config)
-    }
-
-    private fun formatTitle(resContext: Context, connectionState: ConnectionState): String {
+    private fun formatTitle(connectionState: ConnectionState): String {
         return when (connectionState) {
             is ConnectionState.Connected -> connectionState.deviceName
             is ConnectionState.Connecting -> connectionState.deviceName
@@ -127,61 +111,60 @@ class RideNotificationBuilder(private val context: Context) {
             is ConnectionState.Reconnecting -> connectionState.deviceName
             ConnectionState.Disconnected,
             ConnectionState.Scanning,
-            is ConnectionState.Error -> resContext.getString(R.string.notification_title_default)
+            is ConnectionState.Error -> context.getString(R.string.notification_title_default)
         }
     }
 
-    private fun formatStatusLabel(resContext: Context, state: RideSessionState): String {
+    private fun formatStatusLabel(state: RideSessionState): String {
         return when (val connection = state.connectionState) {
             is ConnectionState.Connected -> when (state.timerStatus) {
-                TimerStatus.RUNNING -> resContext.getString(R.string.notification_status_riding)
-                TimerStatus.AUTO_PAUSED -> resContext.getString(R.string.notification_status_auto_paused)
-                TimerStatus.MANUAL_PAUSED -> resContext.getString(R.string.notification_status_paused)
-                TimerStatus.IDLE -> resContext.getString(R.string.notification_status_idle)
+                TimerStatus.RUNNING -> context.getString(R.string.notification_status_riding)
+                TimerStatus.AUTO_PAUSED -> context.getString(R.string.notification_status_auto_paused)
+                TimerStatus.MANUAL_PAUSED -> context.getString(R.string.notification_status_paused)
+                TimerStatus.IDLE -> context.getString(R.string.notification_status_idle)
             }
 
             is ConnectionState.Connecting -> {
                 if (connection.attempt > 1) {
-                    resContext.getString(
+                    context.getString(
                         R.string.status_connecting_attempt,
                         connection.attempt,
                         connection.maxAttempts
                     )
                 } else {
-                    resContext.getString(R.string.notification_status_connecting)
+                    context.getString(R.string.notification_status_connecting)
                 }
             }
 
             is ConnectionState.Initializing ->
-                resContext.getString(R.string.notification_status_initializing)
+                context.getString(R.string.notification_status_initializing)
 
             is ConnectionState.Reconnecting ->
-                resContext.getString(
+                context.getString(
                     R.string.status_reconnecting_attempt,
                     connection.attempt,
                     connection.maxAttempts
                 )
 
             ConnectionState.Scanning ->
-                resContext.getString(R.string.scanning_bikes)
+                context.getString(R.string.scanning_bikes)
 
             is ConnectionState.Error ->
-                connection.message.ifBlank { resContext.getString(R.string.error_connection_title) }
+                connection.message.ifBlank { context.getString(R.string.error_connection_title) }
 
             ConnectionState.Disconnected ->
-                resContext.getString(R.string.notification_status_idle)
+                context.getString(R.string.notification_status_idle)
         }
     }
 
     private fun formatPrimaryStat(
-        resContext: Context,
         state: RideSessionState,
         prefs: UserPreferences
     ): String {
         val telemetry = state.telemetry
         return when (prefs.primaryStat) {
             PrimaryStat.CADENCE ->
-                "${telemetry.cadenceRpm} ${resContext.getString(R.string.unit_rpm)}"
+                "${telemetry.cadenceRpm} ${context.getString(R.string.unit_rpm)}"
 
             PrimaryStat.SPEED -> {
                 val unitRes = if (prefs.unitSystem == UnitSystem.IMPERIAL) {
@@ -189,7 +172,7 @@ class RideNotificationBuilder(private val context: Context) {
                 } else {
                     R.string.unit_kmh
                 }
-                "${UnitFormatter.formatSpeed(telemetry.speedKmh, prefs.unitSystem)} ${resContext.getString(unitRes)}"
+                "${UnitFormatter.formatSpeed(telemetry.speedKmh, prefs.unitSystem)} ${context.getString(unitRes)}"
             }
 
             PrimaryStat.DISTANCE -> {
@@ -198,17 +181,17 @@ class RideNotificationBuilder(private val context: Context) {
                 } else {
                     R.string.unit_km
                 }
-                "${UnitFormatter.formatDistance(state.sessionDistanceKm, prefs.unitSystem)} ${resContext.getString(unitRes)}"
+                "${UnitFormatter.formatDistance(state.sessionDistanceKm, prefs.unitSystem)} ${context.getString(unitRes)}"
             }
 
             PrimaryStat.CALORIES ->
-                "${state.sessionCalories} ${resContext.getString(R.string.unit_kcal)}"
+                "${state.sessionCalories} ${context.getString(R.string.unit_kcal)}"
 
             PrimaryStat.HEART_RATE ->
-                "${UnitFormatter.formatHeartRate(telemetry.heartRateBpm)} ${resContext.getString(R.string.unit_bpm)}"
+                "${UnitFormatter.formatHeartRate(telemetry.heartRateBpm)} ${context.getString(R.string.unit_bpm)}"
 
             PrimaryStat.POWER ->
-                "${telemetry.estimatedWatts} ${resContext.getString(R.string.unit_watts)}"
+                "${telemetry.estimatedWatts} ${context.getString(R.string.unit_watts)}"
         }
     }
 

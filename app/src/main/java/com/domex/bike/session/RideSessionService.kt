@@ -18,7 +18,6 @@ import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.ble.SimulatedBikeClient
-import com.domex.bike.prefs.AppLanguage
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.prefs.UserPreferences
@@ -48,7 +47,6 @@ class RideSessionService : Service() {
     private var connectActionDispatched = false
     private var hasSeenActiveState = false
     private var sessionGeneration = 0L
-    private var lastChannelLanguage: AppLanguage? = null
     private var lastNotificationKey: NotificationKey? = null
     private var lastNotifyTimeMillis = 0L
     private var latestPrefs = UserPreferences()
@@ -164,8 +162,7 @@ class RideSessionService : Service() {
         transportType: BikeTransportType,
         initialState: RideSessionState
     ): Boolean {
-        notificationBuilder.ensureChannel(latestPrefs.language)
-        lastChannelLanguage = latestPrefs.language
+        notificationBuilder.ensureChannel()
         val notification = notificationBuilder.build(initialState, latestPrefs)
         val fgsType = foregroundServiceTypeFor(transportType)
         return try {
@@ -200,10 +197,6 @@ class RideSessionService : Service() {
         prefs: UserPreferences,
         generation: Long
     ) {
-        if (prefs.language != lastChannelLanguage) {
-            notificationBuilder.ensureChannel(prefs.language)
-            lastChannelLanguage = prefs.language
-        }
         latestPrefs = prefs
         latestSnapshot = state to prefs
 
@@ -226,8 +219,7 @@ class RideSessionService : Service() {
             timerStatus = state.timerStatus,
             targetResistance = state.targetResistance,
             primaryStat = prefs.primaryStat,
-            unitSystem = prefs.unitSystem,
-            language = prefs.language
+            unitSystem = prefs.unitSystem
         )
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastNotifyTimeMillis
@@ -315,8 +307,7 @@ class RideSessionService : Service() {
         val timerStatus: TimerStatus,
         val targetResistance: Int,
         val primaryStat: PrimaryStat,
-        val unitSystem: UnitSystem,
-        val language: AppLanguage
+        val unitSystem: UnitSystem
     )
 
     companion object {

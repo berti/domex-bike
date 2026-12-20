@@ -97,11 +97,6 @@
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
-    <string name="settings_language_label">Language</string>
-    <string name="language_system">System</string>
-    <string name="language_english">English</string>
-    <string name="language_spanish">Español</string>
-    <string name="language_german">Deutsch</string>
     <string name="settings_section_ride">Ride Preferences</string>
     <string name="settings_units_label">Units</string>
     <string name="units_metric">Metric (km/h, km)</string>
