@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,84 +106,75 @@ fun ResistanceControlCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .weightOrWrapPadding(horizontalControls)
         ) {
             val hasBoundedHeight = constraints.hasBoundedHeight
-            val cardMaxWidth = maxWidth
             val cardMaxHeight = maxHeight
             val tightVertical = horizontalControls || (hasBoundedHeight && cardMaxHeight < 300.dp)
+            val sizing = computeResistanceSizing(
+                cardWidthDp = maxWidth.value,
+                cardHeightDp = if (hasBoundedHeight) cardMaxHeight.value else 360f,
+                horizontalControls = horizontalControls,
+                fontScale = LocalDensity.current.fontScale
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (hasBoundedHeight) Modifier.fillMaxHeight() else Modifier),
-                verticalArrangement = if (tightVertical) {
-                    Arrangement.spacedBy(8.dp)
-                } else {
-                    Arrangement.SpaceBetween
-                },
+                    .then(if (hasBoundedHeight) Modifier.fillMaxHeight() else Modifier)
+                    .weightOrWrapPadding(horizontalControls),
+                verticalArrangement = Arrangement.spacedBy(if (tightVertical) 8.dp else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = resistanceLabel.uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = sizing.labelSp.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.resistance_level_of_max,
-                                displayedLevel,
-                                maxResistance
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
                 }
 
                 if (horizontalControls) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (hasBoundedHeight && cardMaxHeight >= 200.dp) {
-                                    Modifier.weight(1f)
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            .then(if (hasBoundedHeight) Modifier.weight(1f) else Modifier),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val stepButtonHeightModifier = if (hasBoundedHeight) {
+                            Modifier
+                                .fillMaxHeight()
+                                .heightIn(min = 96.dp)
+                        } else {
+                            Modifier.height(112.dp)
+                        }
                         ResistanceStepButton(
                             isIncrease = false,
                             enabled = canDecrease,
+                            iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(-1) },
                             modifier = Modifier
-                                .weight(0.29f)
-                                .heightIn(min = 84.dp, max = 128.dp)
+                                .weight(0.31f)
+                                .then(stepButtonHeightModifier)
                         )
 
                         Column(
-                            modifier = Modifier.weight(0.42f),
+                            modifier = Modifier.weight(0.38f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             ResistanceReadout(
                                 level = displayedLevel,
                                 enabled = enabled,
-                                compact = true,
-                                narrow = cardMaxWidth < 260.dp
+                                fontSizeSp = sizing.readoutSp
                             )
                             AdjustingHintSlot(
                                 showHint = showAdjustingHint,
@@ -196,24 +187,25 @@ fun ResistanceControlCard(
                         ResistanceStepButton(
                             isIncrease = true,
                             enabled = canIncrease,
+                            iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(1) },
                             modifier = Modifier
-                                .weight(0.29f)
-                                .heightIn(min = 84.dp, max = 128.dp)
+                                .weight(0.31f)
+                                .then(stepButtonHeightModifier)
                         )
                     }
                 } else {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (hasBoundedHeight) Modifier.weight(1f) else Modifier),
+                            .then(if (hasBoundedHeight) Modifier.weight(0.42f) else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         ResistanceReadout(
                             level = displayedLevel,
                             enabled = enabled,
-                            compact = hasBoundedHeight && cardMaxHeight < 340.dp
+                            fontSizeSp = sizing.readoutSp
                         )
                         AdjustingHintSlot(
                             showHint = showAdjustingHint,
@@ -226,28 +218,35 @@ fun ResistanceControlCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = if (hasBoundedHeight && cardMaxHeight < 340.dp) 8.dp else 16.dp),
+                            .then(
+                                if (hasBoundedHeight) {
+                                    Modifier.weight(0.58f)
+                                } else {
+                                    Modifier.height(136.dp)
+                                }
+                            ),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val buttonHeight = if (hasBoundedHeight && cardMaxHeight >= 460.dp) 108.dp else 92.dp
                         ResistanceStepButton(
                             isIncrease = false,
                             enabled = canDecrease,
+                            iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(-1) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(buttonHeight)
-                                .heightIn(min = 84.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = 96.dp)
                         )
                         ResistanceStepButton(
                             isIncrease = true,
                             enabled = canIncrease,
+                            iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(1) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(buttonHeight)
-                                .heightIn(min = 84.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = 96.dp)
                         )
                     }
                 }
@@ -327,24 +326,13 @@ private fun Modifier.weightOrWrapPadding(compact: Boolean): Modifier =
 private fun ResistanceReadout(
     level: Int,
     enabled: Boolean,
-    compact: Boolean,
-    narrow: Boolean = false
+    fontSizeSp: Float
 ) {
-    val fontSize = when {
-        compact && narrow -> 52.sp
-        compact -> 64.sp
-        else -> 92.sp
-    }
-    val lineHeight = when {
-        compact && narrow -> 56.sp
-        compact -> 68.sp
-        else -> 96.sp
-    }
     Text(
         text = level.toString(),
         style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = fontSize,
-            lineHeight = lineHeight,
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * 1.04f).sp,
             fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum"
         ),
@@ -354,7 +342,8 @@ private fun ResistanceReadout(
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         },
         textAlign = TextAlign.Center,
-        maxLines = 1
+        maxLines = 1,
+        softWrap = false
     )
 }
 
@@ -393,6 +382,7 @@ private fun AdjustingHintSlot(
 private fun ResistanceStepButton(
     isIncrease: Boolean,
     enabled: Boolean,
+    iconSizeDp: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -432,7 +422,7 @@ private fun ResistanceStepButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDesc,
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(iconSizeDp.dp)
         )
     }
 }
