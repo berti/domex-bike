@@ -53,7 +53,14 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 `.github/workflows/android-ci.yml` runs on pushes to `main`, `v*` tags, pull requests, and `workflow_dispatch`:
 
 - Always runs `./gradlew testDebugUnitTest assembleDebug` and uploads `domex-bike-debug-apk`.
-- When release signing secrets are configured, decodes the keystore, builds a signed release APK (`./gradlew assembleRelease`), uploads `domex-bike-release-apk`, and creates a GitHub Release on `v*` tags.
+- When release signing secrets are configured, decodes the keystore, builds a signed release APK (`./gradlew assembleRelease`), uploads `domex-bike-release-apk`, and creates a GitHub Release on `vMAJOR.MINOR.PATCH` tags (automatically deriving `versionName`, `versionCode = major * 10000 + minor * 100 + patch`, and naming the asset `domex-bike-vMAJOR.MINOR.PATCH.apk`).
+
+### Creating a Release
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ### Local Signed Release Build
 

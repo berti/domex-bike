@@ -111,4 +111,5 @@
     <string name="demo_console_start">Console Start</string>
     <string name="demo_console_stop">Console Stop</string>
     <string name="demo_simulate_drop">Simulate Connection Drop</string>
+    <string name="settings_version_footer">Domex Bike v%1$s</string>
 </resources>

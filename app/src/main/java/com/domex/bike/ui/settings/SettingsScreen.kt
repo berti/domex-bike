@@ -54,9 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.domex.bike.BuildConfig
 import com.domex.bike.R
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
@@ -346,6 +348,21 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+
+                item(key = "app_version") {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_version_footer,
+                            BuildConfig.VERSION_NAME
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    )
                 }
             }
         }

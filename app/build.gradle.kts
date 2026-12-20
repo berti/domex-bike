@@ -8,12 +8,30 @@ android {
     namespace = "com.domex.bike"
     compileSdk = 34
 
+    val resolvedVersionName = System.getenv("DOMEX_VERSION_NAME")
+        ?.trim()
+        ?.removePrefix("v")
+        ?.takeIf { it.isNotEmpty() }
+        ?: "0.1.0"
+    val resolvedVersionCode = System.getenv("DOMEX_VERSION_CODE")
+        ?.trim()
+        ?.toIntOrNull()
+        ?: run {
+            val match = Regex("""^(\d+)\.(\d+)\.(\d+)""").find(resolvedVersionName)
+            if (match != null) {
+                val (major, minor, patch) = match.destructured
+                (major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()).coerceAtLeast(1)
+            } else {
+                1
+            }
+        }
+
     defaultConfig {
         applicationId = "com.domex.bike"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,6 +82,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

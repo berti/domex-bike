@@ -32,6 +32,35 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Resolve version from tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            version="${tag#v}"
+            if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              echo "Tag '$tag' must match vMAJOR.MINOR.PATCH (e.g. v0.1.0)" >&2
+              exit 1
+            fi
+            major=$((10#${BASH_REMATCH[1]}))
+            minor=$((10#${BASH_REMATCH[2]}))
+            patch=$((10#${BASH_REMATCH[3]}))
+            if (( minor > 99 || patch > 99 )); then
+              echo "Minor ($minor) and patch ($patch) must be <= 99 for versionCode encoding" >&2
+              exit 1
+            fi
+            version_code=$((major * 10000 + minor * 100 + patch))
+            if (( version_code < 1 )); then
+              echo "Computed versionCode must be >= 1" >&2
+              exit 1
+            fi
+            echo "DOMEX_VERSION_NAME=${version}" >> "$GITHUB_ENV"
+            echo "DOMEX_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+            echo "RELEASE_APK_NAME=domex-bike-${tag}.apk" >> "$GITHUB_ENV"
+            echo "Resolved tag ${tag} -> versionName=${version}, versionCode=${version_code}"
+          else
+            echo "RELEASE_APK_NAME=domex-bike-release.apk" >> "$GITHUB_ENV"
+          fi
+
       - name: Run unit tests and build debug APK
         run: ./gradlew testDebugUnitTest assembleDebug
 
@@ -57,14 +86,16 @@ jobs:
           DOMEX_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           DOMEX_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           DOMEX_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/${RELEASE_APK_NAME}"
 
       - name: Upload release APK
         if: env.HAS_RELEASE_SIGNING == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: domex-bike-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/${{ env.RELEASE_APK_NAME }}
           if-no-files-found: error
 
       - name: Create GitHub Release
@@ -72,4 +103,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: app/build/outputs/apk/release/app-release.apk
+          files: app/build/outputs/apk/release/${{ env.RELEASE_APK_NAME }}
