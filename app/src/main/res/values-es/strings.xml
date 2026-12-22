@@ -21,6 +21,9 @@
     <string name="action_connect_demo">Iniciar sesión Demo</string>
     <string name="error_connection_title">Error de conexión</string>
     <string name="action_retry">Reintentar</string>
+    <string name="disconnect_notice_inactivity_title">Desconexión automática</string>
+    <string name="disconnect_notice_inactivity_message">Desconectado tras %1$d min de inactividad para liberar la bicicleta.</string>
+    <string name="action_dismiss">Cerrar</string>
 
     <!-- Connecting & Reconnecting Status -->
     <string name="status_connecting">Conectando…</string>
@@ -102,6 +105,9 @@
     <string name="units_metric">Métrico (km/h, km)</string>
     <string name="units_imperial">Imperial (mph, mi)</string>
     <string name="settings_primary_stat_label">Métrica principal</string>
+    <string name="settings_auto_disconnect_label">Desconexión automática por inactividad</string>
+    <string name="auto_disconnect_off">No</string>
+    <string name="auto_disconnect_minutes">%1$d min</string>
     <string name="settings_section_diagnostics">Diagnóstico</string>
     <string name="settings_ble_logs">Registro BLE</string>
     <string name="settings_ble_logs_empty">Aún no hay eventos BLE registrados.</string>

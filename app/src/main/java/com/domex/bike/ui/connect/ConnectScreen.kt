@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.PedalBike
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -54,6 +56,7 @@ import com.domex.bike.R
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.prefs.LastBike
+import com.domex.bike.session.DisconnectNotice
 import com.domex.bike.ui.MainUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +72,7 @@ fun ConnectScreen(
     onConnectDemo: () -> Unit,
     onCancelConnect: () -> Unit,
     onRetry: () -> Unit,
+    onDismissDisconnectNotice: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -151,6 +155,16 @@ fun ConnectScreen(
                         )
                     }
                 } else {
+                    val disconnectNotice = uiState.session.disconnectNotice
+                    if (disconnectNotice != null) {
+                        item(key = "disconnect_notice") {
+                            DisconnectNoticeBannerCard(
+                                notice = disconnectNotice,
+                                onDismiss = onDismissDisconnectNotice
+                            )
+                        }
+                    }
+
                     if (connectionState is ConnectionState.Error) {
                         item(key = "error") {
                             ErrorBannerCard(
@@ -286,6 +300,63 @@ private fun ConnectingCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(text = stringResource(R.string.action_cancel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisconnectNoticeBannerCard(
+    notice: DisconnectNotice,
+    onDismiss: () -> Unit
+) {
+    val (title, message) = when (notice) {
+        is DisconnectNotice.InactivityTimeout -> Pair(
+            stringResource(R.string.disconnect_notice_inactivity_title),
+            stringResource(R.string.disconnect_notice_inactivity_message, notice.timeoutMinutes)
+        )
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.TimerOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            ) {
+                Text(text = stringResource(R.string.action_dismiss))
             }
         }
     }

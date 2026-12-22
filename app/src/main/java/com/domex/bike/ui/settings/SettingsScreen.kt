@@ -62,6 +62,7 @@ import com.domex.bike.BuildConfig
 import com.domex.bike.R
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
 import com.domex.bike.prefs.UnitSystem
@@ -76,6 +77,7 @@ fun SettingsScreen(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
+    onSelectAutoDisconnectTimeout: (AutoDisconnectTimeout) -> Unit,
     onClearLogs: () -> Unit,
     onSetDemoPedaling: (Boolean) -> Unit,
     onEmitDemoConsoleButton: (ConsoleButton) -> Unit,
@@ -204,6 +206,32 @@ fun SettingsScreen(
                                     onClick = { onSelectPrimaryStat(stat) },
                                     label = { Text(text = stringResource(primaryStatLabelRes(stat))) }
                                 )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Text(
+                            text = stringResource(R.string.settings_auto_disconnect_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            AutoDisconnectTimeout.entries.forEachIndexed { index, timeout ->
+                                SegmentedButton(
+                                    selected = prefs.autoDisconnectTimeout == timeout,
+                                    onClick = { onSelectAutoDisconnectTimeout(timeout) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = AutoDisconnectTimeout.entries.size
+                                    )
+                                ) {
+                                    Text(
+                                        text = autoDisconnectTimeoutLabel(timeout),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -415,4 +443,14 @@ private fun primaryStatLabelRes(stat: PrimaryStat): Int = when (stat) {
     PrimaryStat.CALORIES -> R.string.stat_calories
     PrimaryStat.HEART_RATE -> R.string.stat_heart_rate
     PrimaryStat.POWER -> R.string.stat_power
+}
+
+@Composable
+private fun autoDisconnectTimeoutLabel(timeout: AutoDisconnectTimeout): String {
+    val minutes = timeout.timeoutMinutes
+    return if (minutes == null) {
+        stringResource(R.string.auto_disconnect_off)
+    } else {
+        stringResource(R.string.auto_disconnect_minutes, minutes)
+    }
 }

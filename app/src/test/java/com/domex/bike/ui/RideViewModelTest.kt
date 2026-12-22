@@ -8,10 +8,12 @@ import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.DisplayMetrics
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.ble.SimulatedBikeClient
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.prefs.LastBike
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.UserPreferencesRepository
 import com.domex.bike.protocol.DomyosTelemetry
+import com.domex.bike.session.DisconnectNotice
 import com.domex.bike.session.RideSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -275,6 +278,75 @@ class RideViewModelTest {
         runCurrent()
 
         assertEquals(RetryAction.Scan, viewModel.resolveRetryAction())
+    }
+
+    @Test
+    fun setAutoDisconnectTimeout_updatesAndPersistsPreference() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        runCurrent()
+        assertEquals(
+            AutoDisconnectTimeout.TEN_MINUTES,
+            viewModel.uiState.value.preferences.autoDisconnectTimeout
+        )
+
+        viewModel.setAutoDisconnectTimeout(AutoDisconnectTimeout.FIVE_MINUTES)
+        awaitUntil {
+            viewModel.uiState.value.preferences.autoDisconnectTimeout == AutoDisconnectTimeout.FIVE_MINUTES
+        }
+        assertEquals(
+            AutoDisconnectTimeout.FIVE_MINUTES,
+            prefsRepo.preferences.first().autoDisconnectTimeout
+        )
+
+        viewModel.setAutoDisconnectTimeout(AutoDisconnectTimeout.OFF)
+        awaitUntil {
+            viewModel.uiState.value.preferences.autoDisconnectTimeout == AutoDisconnectTimeout.OFF
+        }
+        assertEquals(
+            AutoDisconnectTimeout.OFF,
+            prefsRepo.preferences.first().autoDisconnectTimeout
+        )
+    }
+
+    @Test
+    fun dismissDisconnectNotice_clearsInactivityNoticeFromUiState() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        val bike = ScannedBike("Domyos-Bike-3775", "11:22:33:44:55:66", -50)
+        viewModel.connectBle(bike)
+        runCurrent()
+        fakeClient.emitConnection(ConnectionState.Connected(bike.name, bike.address))
+        runCurrent()
+
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals(
+            DisconnectNotice.InactivityTimeout(5),
+            viewModel.uiState.value.session.disconnectNotice
+        )
+
+        viewModel.dismissDisconnectNotice()
+        runCurrent()
+        assertNull(viewModel.uiState.value.session.disconnectNotice)
     }
 
     private class FakeRideServiceActions(

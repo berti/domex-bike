@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
 import com.domex.bike.prefs.UnitSystem
@@ -135,6 +136,8 @@ class MainActivity : AppCompatActivity() {
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectUnitSystem = viewModel::setUnitSystem,
                     onSelectPrimaryStat = viewModel::setPrimaryStat,
+                    onSelectAutoDisconnectTimeout = viewModel::setAutoDisconnectTimeout,
+                    onDismissDisconnectNotice = viewModel::dismissDisconnectNotice,
                     onClearLogs = viewModel::clearLogs,
                     onSetDemoPedaling = viewModel::setDemoPedaling,
                     onEmitDemoConsoleButton = viewModel::emitDemoConsoleButton,
@@ -358,6 +361,8 @@ private fun DomexBikeShell(
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
+    onSelectAutoDisconnectTimeout: (AutoDisconnectTimeout) -> Unit,
+    onDismissDisconnectNotice: () -> Unit,
     onClearLogs: () -> Unit,
     onSetDemoPedaling: (Boolean) -> Unit,
     onEmitDemoConsoleButton: (ConsoleButton) -> Unit,
@@ -383,6 +388,7 @@ private fun DomexBikeShell(
             onSelectTheme = onSelectTheme,
             onSelectUnitSystem = onSelectUnitSystem,
             onSelectPrimaryStat = onSelectPrimaryStat,
+            onSelectAutoDisconnectTimeout = onSelectAutoDisconnectTimeout,
             onClearLogs = onClearLogs,
             onSetDemoPedaling = onSetDemoPedaling,
             onEmitDemoConsoleButton = onEmitDemoConsoleButton,
@@ -422,6 +428,7 @@ private fun DomexBikeShell(
             onConnectDemo = onConnectDemo,
             onCancelConnect = onCancelConnect,
             onRetry = onRetry,
+            onDismissDisconnectNotice = onDismissDisconnectNotice,
             onOpenSettings = onOpenSettings
         )
     }

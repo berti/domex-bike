@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.domex.bike.ble.BikeTransportType
 import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.prefs.LastBike
 import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.ThemeMode
@@ -126,6 +127,12 @@ class RideViewModel(
         }
     }
 
+    fun setAutoDisconnectTimeout(timeout: AutoDisconnectTimeout) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoDisconnectTimeout(timeout)
+        }
+    }
+
     fun startScan() {
         _lastRetryAction.value = RetryAction.Scan
         sessionManager.startScan()
@@ -187,6 +194,10 @@ class RideViewModel(
 
     fun resetSession() {
         sessionManager.resetSession()
+    }
+
+    fun dismissDisconnectNotice() {
+        sessionManager.dismissDisconnectNotice()
     }
 
     fun openSettings() {
