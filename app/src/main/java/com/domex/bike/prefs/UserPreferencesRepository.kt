@@ -17,6 +17,7 @@ class UserPreferencesRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val UNIT_SYSTEM = stringPreferencesKey("unit_system")
         val PRIMARY_STAT = stringPreferencesKey("primary_stat")
+        val AUTO_DISCONNECT_TIMEOUT = stringPreferencesKey("auto_disconnect_timeout")
         val LAST_BIKE_NAME = stringPreferencesKey("last_bike_name")
         val LAST_BIKE_ADDRESS = stringPreferencesKey("last_bike_address")
     }
@@ -42,6 +43,10 @@ class UserPreferencesRepository(
             themeMode = enumValueOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             unitSystem = enumValueOrDefault(prefs[Keys.UNIT_SYSTEM], UnitSystem.METRIC),
             primaryStat = enumValueOrDefault(prefs[Keys.PRIMARY_STAT], PrimaryStat.CADENCE),
+            autoDisconnectTimeout = enumValueOrDefault(
+                prefs[Keys.AUTO_DISCONNECT_TIMEOUT],
+                AutoDisconnectTimeout.TEN_MINUTES
+            ),
             lastBike = lastBike
         )
     }
@@ -56,6 +61,10 @@ class UserPreferencesRepository(
 
     suspend fun setPrimaryStat(stat: PrimaryStat) {
         dataStore.edit { it[Keys.PRIMARY_STAT] = stat.name }
+    }
+
+    suspend fun setAutoDisconnectTimeout(timeout: AutoDisconnectTimeout) {
+        dataStore.edit { it[Keys.AUTO_DISCONNECT_TIMEOUT] = timeout.name }
     }
 
     suspend fun setLastBike(bike: LastBike?) {

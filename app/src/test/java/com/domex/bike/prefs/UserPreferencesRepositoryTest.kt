@@ -54,6 +54,7 @@ class UserPreferencesRepositoryTest {
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
         assertEquals(UnitSystem.METRIC, prefs.unitSystem)
         assertEquals(PrimaryStat.CADENCE, prefs.primaryStat)
+        assertEquals(AutoDisconnectTimeout.TEN_MINUTES, prefs.autoDisconnectTimeout)
         assertNull(prefs.lastBike)
     }
 
@@ -69,6 +70,21 @@ class UserPreferencesRepositoryTest {
         repo.setPrimaryStat(PrimaryStat.POWER)
         assertEquals(PrimaryStat.POWER, repo.preferences.first().primaryStat)
 
+        repo.setAutoDisconnectTimeout(AutoDisconnectTimeout.FIVE_MINUTES)
+        assertEquals(
+            AutoDisconnectTimeout.FIVE_MINUTES,
+            repo.preferences.first().autoDisconnectTimeout
+        )
+
+        repo.setAutoDisconnectTimeout(AutoDisconnectTimeout.OFF)
+        assertEquals(AutoDisconnectTimeout.OFF, repo.preferences.first().autoDisconnectTimeout)
+
+        repo.setAutoDisconnectTimeout(AutoDisconnectTimeout.THIRTY_MINUTES)
+        assertEquals(
+            AutoDisconnectTimeout.THIRTY_MINUTES,
+            repo.preferences.first().autoDisconnectTimeout
+        )
+
         val bike = LastBike("Domyos-Bike-3775", "AA:BB:CC:DD:EE:FF")
         repo.setLastBike(bike)
         assertEquals(bike, repo.preferences.first().lastBike)
@@ -83,6 +99,7 @@ class UserPreferencesRepositoryTest {
             prefs[stringPreferencesKey("theme_mode")] = "UNKNOWN_THEME"
             prefs[stringPreferencesKey("unit_system")] = "NAUTICAL"
             prefs[stringPreferencesKey("primary_stat")] = "ALTITUDE"
+            prefs[stringPreferencesKey("auto_disconnect_timeout")] = "NINETY_MINUTES"
         }
         val repo = UserPreferencesRepository(dataStore)
         val prefs = repo.preferences.first()
@@ -90,6 +107,18 @@ class UserPreferencesRepositoryTest {
         assertEquals(ThemeMode.SYSTEM, prefs.themeMode)
         assertEquals(UnitSystem.METRIC, prefs.unitSystem)
         assertEquals(PrimaryStat.CADENCE, prefs.primaryStat)
+        assertEquals(AutoDisconnectTimeout.TEN_MINUTES, prefs.autoDisconnectTimeout)
+    }
+
+    @Test fun autoDisconnectTimeout_exposesExpectedMinutesAndMillis() {
+        assertNull(AutoDisconnectTimeout.OFF.timeoutMinutes)
+        assertNull(AutoDisconnectTimeout.OFF.timeoutMillis)
+        assertEquals(5, AutoDisconnectTimeout.FIVE_MINUTES.timeoutMinutes)
+        assertEquals(300_000L, AutoDisconnectTimeout.FIVE_MINUTES.timeoutMillis)
+        assertEquals(10, AutoDisconnectTimeout.TEN_MINUTES.timeoutMinutes)
+        assertEquals(600_000L, AutoDisconnectTimeout.TEN_MINUTES.timeoutMillis)
+        assertEquals(30, AutoDisconnectTimeout.THIRTY_MINUTES.timeoutMinutes)
+        assertEquals(1_800_000L, AutoDisconnectTimeout.THIRTY_MINUTES.timeoutMillis)
     }
 
     @Test fun preferences_emitsDefaultsWhenDataStoreThrowsIoException() = runTest {
