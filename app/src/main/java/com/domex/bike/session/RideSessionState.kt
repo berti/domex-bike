@@ -13,6 +13,10 @@ enum class TimerStatus {
     MANUAL_PAUSED
 }
 
+sealed interface DisconnectNotice {
+    data class InactivityTimeout(val timeoutMinutes: Int) : DisconnectNotice
+}
+
 data class RideSessionState(
     val connectionState: ConnectionState = ConnectionState.Disconnected,
     val transportType: BikeTransportType = BikeTransportType.BLE,
@@ -23,5 +27,6 @@ data class RideSessionState(
     val sessionDistanceKm: Double = 0.0,
     val sessionCalories: Int = 0,
     val timerStatus: TimerStatus = TimerStatus.IDLE,
+    val disconnectNotice: DisconnectNotice? = null,
     val debugLogs: List<String> = emptyList()
 )

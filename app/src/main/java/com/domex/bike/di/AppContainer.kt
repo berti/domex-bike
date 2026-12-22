@@ -11,6 +11,8 @@ import com.domex.bike.session.RideSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "user_preferences"
@@ -26,6 +28,9 @@ class AppContainer(context: Context) {
     val sessionManager: RideSessionManager = RideSessionManager(
         scope = appScope,
         bleClientFactory = { DomyosBleBikeClient(appContext) },
-        simulatedClientFactory = { SimulatedBikeClient(appScope) }
+        simulatedClientFactory = { SimulatedBikeClient(appScope) },
+        autoDisconnectTimeout = preferencesRepository.preferences
+            .map { it.autoDisconnectTimeout }
+            .distinctUntilChanged()
     )
 }

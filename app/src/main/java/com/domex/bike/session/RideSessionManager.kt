@@ -6,25 +6,31 @@ import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.DisplayMetrics
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.ble.SimulatedBikeClient
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.protocol.DomyosTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 class RideSessionManager(
     private val scope: CoroutineScope,
     private val bleClientFactory: () -> BikeClient,
     private val simulatedClientFactory: () -> SimulatedBikeClient,
-    private val clockMillis: () -> Long = System::currentTimeMillis
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val autoDisconnectTimeout: Flow<AutoDisconnectTimeout> =
+        MutableStateFlow(AutoDisconnectTimeout.TEN_MINUTES)
 ) : ResistanceController {
 
     private val _source = MutableStateFlow<ResistanceSource>(ResistanceSource.Manual)
@@ -39,6 +45,12 @@ class RideSessionManager(
     private var activeTransportType: BikeTransportType? = null
     private var observerJobs: List<Job> = emptyList()
     private var timerJob: Job? = null
+    private var inactivityJob: Job? = null
+    private var inactivityGeneration: Long = 0L
+    private var inactiveSinceMillis: Long? = null
+    private var currentAutoDisconnectTimeout: AutoDisconnectTimeout =
+        (autoDisconnectTimeout as? StateFlow<AutoDisconnectTimeout>)?.value
+            ?: AutoDisconnectTimeout.TEN_MINUTES
 
     private var accumulatedDistanceKm: Double = 0.0
     private var accumulatedCalories: Int = 0
@@ -49,11 +61,33 @@ class RideSessionManager(
     private var manualPauseBeforeReconnect: Boolean = false
     private var lastManualResistanceChangeMillis: Long? = null
 
+    init {
+        scope.launch {
+            autoDisconnectTimeout
+                .distinctUntilChanged()
+                .collect { nextTimeout ->
+                    synchronized(stateLock) {
+                        if (nextTimeout == currentAutoDisconnectTimeout) return@collect
+                        currentAutoDisconnectTimeout = nextTimeout
+                        val current = _state.value
+                        if (current.connectionState is ConnectionState.Connected &&
+                            current.timerStatus != TimerStatus.RUNNING
+                        ) {
+                            resetInactivityTimerLocked()
+                        } else {
+                            stopInactivityTimerLocked()
+                        }
+                    }
+                }
+        }
+    }
+
     val activeSimulatedClient: SimulatedBikeClient?
         get() = synchronized(stateLock) { activeClient as? SimulatedBikeClient }
 
     fun startScan() {
         val client = ensureClient(BikeTransportType.BLE)
+        dismissDisconnectNotice()
         client.startScan()
     }
 
@@ -115,6 +149,12 @@ class RideSessionManager(
     private fun applyTargetResistanceLocked(clamped: Int): BikeClient? {
         lastManualResistanceChangeMillis = clockMillis()
         _state.update { it.copy(targetResistance = clamped) }
+        val current = _state.value
+        if (current.connectionState is ConnectionState.Connected &&
+            current.timerStatus != TimerStatus.RUNNING
+        ) {
+            resetInactivityTimerLocked()
+        }
         return activeClient
     }
 
@@ -132,6 +172,7 @@ class RideSessionManager(
                             zeroCadenceSeconds = 0
                             stopTimerLocked()
                             _state.update { it.copy(timerStatus = TimerStatus.MANUAL_PAUSED) }
+                            resetInactivityTimerLocked()
                         }
 
                         TimerStatus.IDLE,
@@ -139,6 +180,7 @@ class RideSessionManager(
                         TimerStatus.MANUAL_PAUSED -> {
                             zeroCadenceSeconds = 0
                             _state.update { it.copy(timerStatus = TimerStatus.RUNNING) }
+                            stopInactivityTimerLocked()
                             startTimerLocked()
                         }
                     }
@@ -170,6 +212,12 @@ class RideSessionManager(
         resetSessionTracking(clearTelemetry = false, resetResistance = false)
     }
 
+    fun dismissDisconnectNotice() {
+        synchronized(stateLock) {
+            _state.update { it.copy(disconnectNotice = null) }
+        }
+    }
+
     fun clearLogs() {
         activeClientSnapshot()?.clearLogs()
         synchronized(stateLock) {
@@ -195,6 +243,7 @@ class RideSessionManager(
             activeClient = newClient
             activeTransportType = transportType
             stopTimerLocked()
+            stopInactivityTimerLocked()
             clearSessionFieldsLocked(resetResistance = true)
             _state.value = RideSessionState(
                 connectionState = ConnectionState.Disconnected,
@@ -260,13 +309,20 @@ class RideSessionManager(
                     _state.update {
                         it.copy(
                             connectionState = nextState,
-                            timerStatus = nextTimerStatus
+                            timerStatus = nextTimerStatus,
+                            disconnectNotice = null
                         )
+                    }
+                    if (nextTimerStatus == TimerStatus.RUNNING) {
+                        stopInactivityTimerLocked()
+                    } else {
+                        resetInactivityTimerLocked()
                     }
                 }
 
                 is ConnectionState.Reconnecting -> {
                     stopTimerLocked()
+                    stopInactivityTimerLocked()
                     lastReportedDistanceKm = null
                     lastReportedCalories = null
                     lastConsoleButton = null
@@ -288,9 +344,9 @@ class RideSessionManager(
                     }
                 }
 
-                is ConnectionState.Disconnected,
-                is ConnectionState.Error -> {
+                is ConnectionState.Disconnected -> {
                     stopTimerLocked()
+                    stopInactivityTimerLocked()
                     clearSessionFieldsLocked(resetResistance = true)
                     _state.update {
                         it.copy(
@@ -305,16 +361,40 @@ class RideSessionManager(
                     }
                 }
 
+                is ConnectionState.Error -> {
+                    stopTimerLocked()
+                    stopInactivityTimerLocked()
+                    clearSessionFieldsLocked(resetResistance = true)
+                    _state.update {
+                        it.copy(
+                            connectionState = nextState,
+                            telemetry = DomyosTelemetry(),
+                            targetResistance = DomyosProtocol.MIN_RESISTANCE,
+                            elapsedSeconds = 0,
+                            sessionDistanceKm = 0.0,
+                            sessionCalories = 0,
+                            timerStatus = TimerStatus.IDLE,
+                            disconnectNotice = null
+                        )
+                    }
+                }
+
                 is ConnectionState.Scanning,
                 is ConnectionState.Connecting,
                 is ConnectionState.Initializing -> {
-                    _state.update { it.copy(connectionState = nextState) }
+                    _state.update {
+                        it.copy(
+                            connectionState = nextState,
+                            disconnectNotice = null
+                        )
+                    }
                 }
             }
         }
     }
 
     private fun onTelemetry(client: BikeClient, sample: DomyosTelemetry) {
+        var clientToDisconnect: BikeClient? = null
         synchronized(stateLock) {
             if (activeClient !== client) return
             val current = _state.value
@@ -359,6 +439,16 @@ class RideSessionManager(
                 }
             }
 
+            if (nextTimerStatus != TimerStatus.RUNNING && current.timerStatus != TimerStatus.RUNNING) {
+                val timeout = currentAutoDisconnectTimeout
+                val timeoutMs = timeout.timeoutMillis
+                val since = inactiveSinceMillis
+                if (timeoutMs != null && since != null && clockMillis() - since >= timeoutMs) {
+                    clientToDisconnect = triggerAutoDisconnectLocked(timeout.timeoutMinutes!!)
+                    return@synchronized
+                }
+            }
+
             val lastManualChange = lastManualResistanceChangeMillis
             val elapsedSinceManualChange = if (lastManualChange != null) clockMillis() - lastManualChange else -1L
             val inOptimisticWindow = elapsedSinceManualChange in 0L until OPTIMISTIC_RESISTANCE_WINDOW_MS
@@ -383,7 +473,14 @@ class RideSessionManager(
             } else if (shouldStartTimer) {
                 startTimerLocked()
             }
+
+            when {
+                nextTimerStatus == TimerStatus.RUNNING -> stopInactivityTimerLocked()
+                current.timerStatus == TimerStatus.RUNNING -> resetInactivityTimerLocked()
+                else -> ensureInactivityTimerRunningLocked()
+            }
         }
+        clientToDisconnect?.disconnect()
     }
 
     private fun updateDistanceLocked(currentKm: Double) {
@@ -436,6 +533,7 @@ class RideSessionManager(
                             zeroCadenceSeconds = 0
                             timerJob = null
                             _state.update { it.copy(timerStatus = TimerStatus.AUTO_PAUSED) }
+                            resetInactivityTimerLocked()
                             return@launch
                         }
                     } else {
@@ -452,6 +550,97 @@ class RideSessionManager(
         timerJob = null
     }
 
+    private fun stopInactivityTimerLocked() {
+        inactivityGeneration++
+        inactivityJob?.cancel()
+        inactivityJob = null
+        inactiveSinceMillis = null
+    }
+
+    private fun resetInactivityTimerLocked() {
+        val current = _state.value
+        val timeoutMs = currentAutoDisconnectTimeout.timeoutMillis
+        if (current.connectionState !is ConnectionState.Connected ||
+            current.timerStatus == TimerStatus.RUNNING ||
+            timeoutMs == null
+        ) {
+            stopInactivityTimerLocked()
+            return
+        }
+        inactiveSinceMillis = clockMillis()
+        scheduleInactivityCheckLocked(timeoutMs)
+    }
+
+    private fun ensureInactivityTimerRunningLocked() {
+        val current = _state.value
+        val timeoutMs = currentAutoDisconnectTimeout.timeoutMillis
+        if (current.connectionState !is ConnectionState.Connected ||
+            current.timerStatus == TimerStatus.RUNNING ||
+            timeoutMs == null
+        ) {
+            stopInactivityTimerLocked()
+            return
+        }
+        if (inactiveSinceMillis == null) {
+            inactiveSinceMillis = clockMillis()
+        }
+        if (inactivityJob?.isActive != true) {
+            scheduleInactivityCheckLocked(timeoutMs)
+        }
+    }
+
+    private fun scheduleInactivityCheckLocked(timeoutMs: Long) {
+        inactivityJob?.cancel()
+        val token = ++inactivityGeneration
+        val since = inactiveSinceMillis ?: clockMillis().also { inactiveSinceMillis = it }
+        val remainingMs = (timeoutMs - (clockMillis() - since)).coerceAtLeast(0L)
+        inactivityJob = scope.launch {
+            if (remainingMs <= 0L) {
+                yield()
+            } else {
+                delay(remainingMs)
+            }
+            onInactivityDeadlineReached(token)
+        }
+    }
+
+    private fun onInactivityDeadlineReached(token: Long) {
+        val clientToDisconnect: BikeClient?
+        synchronized(stateLock) {
+            if (token != inactivityGeneration) return
+            val current = _state.value
+            val timeout = currentAutoDisconnectTimeout
+            val timeoutMs = timeout.timeoutMillis
+            val since = inactiveSinceMillis
+            if (current.connectionState !is ConnectionState.Connected ||
+                current.timerStatus == TimerStatus.RUNNING ||
+                timeoutMs == null ||
+                since == null
+            ) {
+                stopInactivityTimerLocked()
+                return
+            }
+            val elapsedMs = clockMillis() - since
+            if (elapsedMs < timeoutMs) {
+                scheduleInactivityCheckLocked(timeoutMs)
+                return
+            }
+            clientToDisconnect = triggerAutoDisconnectLocked(timeout.timeoutMinutes!!)
+        }
+        clientToDisconnect?.disconnect()
+    }
+
+    private fun triggerAutoDisconnectLocked(timeoutMinutes: Int): BikeClient? {
+        val client = activeClient
+        resetSessionTrackingLocked(
+            clearTelemetry = true,
+            resetResistance = true,
+            connectionState = ConnectionState.Disconnected,
+            disconnectNotice = DisconnectNotice.InactivityTimeout(timeoutMinutes)
+        )
+        return client
+    }
+
     private fun resetSessionTracking(clearTelemetry: Boolean, resetResistance: Boolean) {
         synchronized(stateLock) {
             resetSessionTrackingLocked(
@@ -465,7 +654,8 @@ class RideSessionManager(
     private fun resetSessionTrackingLocked(
         clearTelemetry: Boolean,
         resetResistance: Boolean,
-        connectionState: ConnectionState
+        connectionState: ConnectionState,
+        disconnectNotice: DisconnectNotice? = null
     ) {
         stopTimerLocked()
         clearSessionFieldsLocked(resetResistance)
@@ -477,8 +667,14 @@ class RideSessionManager(
                 elapsedSeconds = 0,
                 sessionDistanceKm = 0.0,
                 sessionCalories = 0,
-                timerStatus = TimerStatus.IDLE
+                timerStatus = TimerStatus.IDLE,
+                disconnectNotice = disconnectNotice
             )
+        }
+        if (connectionState is ConnectionState.Connected) {
+            resetInactivityTimerLocked()
+        } else {
+            stopInactivityTimerLocked()
         }
     }
 

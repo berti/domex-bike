@@ -6,6 +6,7 @@ import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.DisplayMetrics
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.ble.SimulatedBikeClient
+import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.protocol.DomyosTelemetry
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -422,6 +424,365 @@ class RideSessionManagerTest {
         assertEquals(0, disconnectObservedState?.elapsedSeconds)
         assertEquals(0.0, disconnectObservedState?.sessionDistanceKm ?: -1.0, 0.01)
         assertEquals(0, disconnectObservedState?.sessionCalories)
+    }
+
+    @Test
+    fun inactivityTimeout_disconnectsFromIdleAutoPausedAndManualPaused() = runTest {
+        val fakeClient = FakeBikeClient()
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        // 1. IDLE
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        assertEquals(TimerStatus.IDLE, manager.state.value.timerStatus)
+
+        advanceTimeBy(299_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+        assertEquals(0, manager.state.value.elapsedSeconds)
+
+        // 2. AUTO_PAUSED
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+        advanceTimeBy(3_000L)
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 0))
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(TimerStatus.AUTO_PAUSED, manager.state.value.timerStatus)
+
+        advanceTimeBy(299_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+
+        // 3. MANUAL_PAUSED
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+        manager.togglePause()
+        assertEquals(TimerStatus.MANUAL_PAUSED, manager.state.value.timerStatus)
+
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityTimeout_doesNotFireWhileRunningOrWhenOff() = runTest {
+        val fakeClient = FakeBikeClient()
+        val timeoutFlow = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = timeoutFlow
+        )
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+
+        advanceTimeBy(600_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertEquals(TimerStatus.RUNNING, manager.state.value.timerStatus)
+        assertNull(manager.state.value.disconnectNotice)
+
+        val offClient = FakeBikeClient()
+        val offManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { offClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.OFF)
+        )
+        offManager.connectBle(testBike)
+        offClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+
+        advanceTimeBy(3_600_000L)
+        runCurrent()
+        assertTrue(offManager.state.value.connectionState is ConnectionState.Connected)
+        assertEquals(TimerStatus.IDLE, offManager.state.value.timerStatus)
+        assertNull(offManager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityTimeout_worksInDemoModeWhenNotPedaling() = runTest {
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { FakeBikeClient() },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope, clockMillis = { testScheduler.currentTime }) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        manager.connectDemo()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertEquals(TimerStatus.RUNNING, manager.state.value.timerStatus)
+
+        manager.activeSimulatedClient?.setPedaling(false)
+        advanceTimeBy(5_500L)
+        runCurrent()
+        assertEquals(TimerStatus.AUTO_PAUSED, manager.state.value.timerStatus)
+
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityNotice_preservedAcrossClientDisconnect_andClearedOnManualActionsAndError() = runTest {
+        val fakeClient = FakeBikeClient()
+        var disconnectCalls = 0
+        fakeClient.onDisconnect = { disconnectCalls++ }
+
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope, clockMillis = { testScheduler.currentTime }) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        fun triggerAutoDisconnect() {
+            manager.connectBle(testBike)
+            fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+            runCurrent()
+            advanceTimeBy(300_000L)
+            runCurrent()
+            assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+            assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+        }
+
+        triggerAutoDisconnect()
+        assertEquals(1, disconnectCalls)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+
+        manager.dismissDisconnectNotice()
+        assertNull(manager.state.value.disconnectNotice)
+
+        triggerAutoDisconnect()
+        manager.startScan()
+        assertNull(manager.state.value.disconnectNotice)
+
+        triggerAutoDisconnect()
+        manager.connectBle(testBike)
+        assertNull(manager.state.value.disconnectNotice)
+
+        triggerAutoDisconnect()
+        manager.connectDemo()
+        assertNull(manager.state.value.disconnectNotice)
+
+        triggerAutoDisconnect()
+        manager.disconnect()
+        assertNull(manager.state.value.disconnectNotice)
+
+        triggerAutoDisconnect()
+        fakeClient.emitConnection(ConnectionState.Error("BLE error"))
+        runCurrent()
+        assertNull(manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityCountdown_resetsOnInteractionsWithoutStaleTimeoutFiring() = runTest {
+        val fakeClient = FakeBikeClient()
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+
+        advanceTimeBy(240_000L)
+        runCurrent()
+        manager.stepResistance(+1)
+
+        // Old 5-minute deadline must not fire
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(180_000L)
+        runCurrent()
+        manager.setResistance(5)
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+
+        advanceTimeBy(180_000L)
+        runCurrent()
+        manager.resetSession()
+
+        advanceTimeBy(299_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityClockJump_resumesOnPedalingOrDisconnectsWhenStillInactive() = runTest {
+        var nowMillis = 0L
+        val fakeClient = FakeBikeClient()
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { nowMillis },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        assertEquals(TimerStatus.IDLE, manager.state.value.timerStatus)
+
+        // Jump wall clock past timeout without advancing scheduler, then pedal -> must resume, not disconnect
+        nowMillis = 400_000L
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertEquals(TimerStatus.RUNNING, manager.state.value.timerStatus)
+        assertNull(manager.state.value.disconnectNotice)
+
+        // Manually pause, jump clock past timeout, emit telemetry (ignored while MANUAL_PAUSED) -> must disconnect
+        manager.togglePause()
+        assertEquals(TimerStatus.MANUAL_PAUSED, manager.state.value.timerStatus)
+        nowMillis = 800_000L
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityTimer_pausesDuringReconnect_andRestartsFreshOnPausedRecovery() = runTest {
+        val fakeClient = FakeBikeClient()
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = MutableStateFlow(AutoDisconnectTimeout.FIVE_MINUTES)
+        )
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        fakeClient.emitTelemetry(DomyosTelemetry(cadenceRpm = 70))
+        runCurrent()
+        manager.togglePause()
+        assertEquals(TimerStatus.MANUAL_PAUSED, manager.state.value.timerStatus)
+
+        advanceTimeBy(240_000L)
+        runCurrent()
+
+        fakeClient.emitConnection(ConnectionState.Reconnecting(testBike.name, attempt = 1, maxAttempts = 5))
+        runCurrent()
+        advanceTimeBy(120_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Reconnecting)
+        assertNull(manager.state.value.disconnectNotice)
+
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+        assertEquals(TimerStatus.MANUAL_PAUSED, manager.state.value.timerStatus)
+
+        advanceTimeBy(299_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
+    }
+
+    @Test
+    fun inactivityPreferenceChange_restartsCountdownOnShorten_andCancelsOnOff() = runTest {
+        val fakeClient = FakeBikeClient()
+        val timeoutFlow = MutableStateFlow(AutoDisconnectTimeout.THIRTY_MINUTES)
+        val manager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime },
+            autoDisconnectTimeout = timeoutFlow
+        )
+
+        manager.connectBle(testBike)
+        fakeClient.emitConnection(ConnectionState.Connected(testBike.name, testBike.address))
+        runCurrent()
+
+        advanceTimeBy(360_000L)
+        runCurrent()
+        timeoutFlow.value = AutoDisconnectTimeout.FIVE_MINUTES
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        advanceTimeBy(299_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+
+        timeoutFlow.value = AutoDisconnectTimeout.OFF
+        runCurrent()
+        advanceTimeBy(600_000L)
+        runCurrent()
+        assertTrue(manager.state.value.connectionState is ConnectionState.Connected)
+        assertNull(manager.state.value.disconnectNotice)
+
+        timeoutFlow.value = AutoDisconnectTimeout.FIVE_MINUTES
+        runCurrent()
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals(ConnectionState.Disconnected, manager.state.value.connectionState)
+        assertEquals(DisconnectNotice.InactivityTimeout(5), manager.state.value.disconnectNotice)
     }
 
     private class FakeBikeClient : BikeClient {
