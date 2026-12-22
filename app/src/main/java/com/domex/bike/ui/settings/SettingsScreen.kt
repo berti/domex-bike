@@ -216,22 +216,17 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            AutoDisconnectTimeout.entries.forEachIndexed { index, timeout ->
-                                SegmentedButton(
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AutoDisconnectTimeout.entries.forEach { timeout ->
+                                FilterChip(
                                     selected = prefs.autoDisconnectTimeout == timeout,
                                     onClick = { onSelectAutoDisconnectTimeout(timeout) },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = index,
-                                        count = AutoDisconnectTimeout.entries.size
-                                    )
-                                ) {
-                                    Text(
-                                        text = autoDisconnectTimeoutLabel(timeout),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                    label = { Text(text = autoDisconnectTimeoutLabel(timeout)) }
+                                )
                             }
                         }
                     }

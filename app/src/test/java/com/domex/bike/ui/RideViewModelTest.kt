@@ -341,11 +341,14 @@ class RideViewModelTest {
         runCurrent()
         assertEquals(
             DisconnectNotice.InactivityTimeout(5),
-            viewModel.uiState.value.session.disconnectNotice
+            sessionManager.state.value.disconnectNotice
         )
+        awaitUntil {
+            viewModel.uiState.value.session.disconnectNotice == DisconnectNotice.InactivityTimeout(5)
+        }
 
         viewModel.dismissDisconnectNotice()
-        runCurrent()
+        awaitUntil { viewModel.uiState.value.session.disconnectNotice == null }
         assertNull(viewModel.uiState.value.session.disconnectNotice)
     }
 
