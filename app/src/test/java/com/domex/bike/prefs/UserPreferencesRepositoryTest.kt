@@ -17,7 +17,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -135,5 +137,29 @@ class UserPreferencesRepositoryTest {
         val prefs = repo.preferences.first()
 
         assertEquals(UserPreferences(), prefs)
+    }
+
+    @Test fun defaults_enableWorkoutSoundAndVibrationCues() = runTest {
+        val repo = UserPreferencesRepository(createDataStore())
+        val prefs = repo.preferences.first()
+
+        assertTrue(prefs.workoutSoundCuesEnabled)
+        assertTrue(prefs.workoutVibrationCuesEnabled)
+    }
+
+    @Test fun workoutCuePreferences_roundTripCorrectly() = runTest {
+        val repo = UserPreferencesRepository(createDataStore())
+
+        repo.setWorkoutSoundCuesEnabled(false)
+        repo.setWorkoutVibrationCuesEnabled(false)
+        val disabled = repo.preferences.first()
+        assertFalse(disabled.workoutSoundCuesEnabled)
+        assertFalse(disabled.workoutVibrationCuesEnabled)
+
+        repo.setWorkoutSoundCuesEnabled(true)
+        repo.setWorkoutVibrationCuesEnabled(true)
+        val reenabled = repo.preferences.first()
+        assertTrue(reenabled.workoutSoundCuesEnabled)
+        assertTrue(reenabled.workoutVibrationCuesEnabled)
     }
 }

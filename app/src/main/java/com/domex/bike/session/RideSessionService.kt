@@ -22,6 +22,7 @@ import com.domex.bike.prefs.PrimaryStat
 import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.prefs.UserPreferences
 import com.domex.bike.prefs.UserPreferencesRepository
+import com.domex.bike.workout.WorkoutPresetId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,8 +40,10 @@ class RideSessionService : Service() {
     private lateinit var preferencesRepository: UserPreferencesRepository
     private lateinit var notificationBuilder: RideNotificationBuilder
     private lateinit var notificationManager: NotificationManagerCompat
+    private lateinit var cuePlayer: WorkoutCuePlayer
 
     private var observerJob: Job? = null
+    private var cueObserverJob: Job? = null
     private var pendingUpdateJob: Job? = null
 
     private var sessionStarted = false
@@ -59,6 +62,7 @@ class RideSessionService : Service() {
         preferencesRepository = container.preferencesRepository
         notificationBuilder = RideNotificationBuilder(this)
         notificationManager = NotificationManagerCompat.from(this)
+        cuePlayer = WorkoutCuePlayer(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,8 +118,15 @@ class RideSessionService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        observerJob?.cancel()
         observerJob = null
+        cueObserverJob?.cancel()
+        cueObserverJob = null
+        pendingUpdateJob?.cancel()
         pendingUpdateJob = null
+        if (::cuePlayer.isInitialized) {
+            cuePlayer.release()
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -136,6 +147,8 @@ class RideSessionService : Service() {
         pendingUpdateJob = null
         observerJob?.cancel()
         observerJob = null
+        cueObserverJob?.cancel()
+        cueObserverJob = null
 
         val placeholderState = RideSessionState(
             connectionState = ConnectionState.Connecting(deviceName),
@@ -156,6 +169,7 @@ class RideSessionService : Service() {
         }
 
         ensureObserverStarted(generation)
+        ensureCueObserverStarted(generation)
     }
 
     private fun promoteToForeground(
@@ -192,6 +206,21 @@ class RideSessionService : Service() {
         }
     }
 
+    private fun ensureCueObserverStarted(generation: Long) {
+        cueObserverJob?.cancel()
+        cueObserverJob = serviceScope.launch {
+            sessionManager.workoutCueEvents.collect { event ->
+                if (generation != sessionGeneration || !sessionStarted) return@collect
+                val prefs = latestPrefs
+                cuePlayer.play(
+                    event = event,
+                    soundEnabled = prefs.workoutSoundCuesEnabled,
+                    vibrationEnabled = prefs.workoutVibrationCuesEnabled
+                )
+            }
+        }
+    }
+
     private fun handleStateUpdate(
         state: RideSessionState,
         prefs: UserPreferences,
@@ -219,7 +248,9 @@ class RideSessionService : Service() {
             timerStatus = state.timerStatus,
             targetResistance = state.targetResistance,
             primaryStat = prefs.primaryStat,
-            unitSystem = prefs.unitSystem
+            unitSystem = prefs.unitSystem,
+            workoutPresetId = state.activeWorkout?.plan?.presetId,
+            workoutSegmentIndex = state.activeWorkout?.currentSegmentIndex
         )
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - lastNotifyTimeMillis
@@ -271,6 +302,8 @@ class RideSessionService : Service() {
         pendingUpdateJob = null
         observerJob?.cancel()
         observerJob = null
+        cueObserverJob?.cancel()
+        cueObserverJob = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -307,7 +340,9 @@ class RideSessionService : Service() {
         val timerStatus: TimerStatus,
         val targetResistance: Int,
         val primaryStat: PrimaryStat,
-        val unitSystem: UnitSystem
+        val unitSystem: UnitSystem,
+        val workoutPresetId: WorkoutPresetId?,
+        val workoutSegmentIndex: Int?
     )
 
     companion object {

@@ -16,6 +16,8 @@ import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.prefs.UserPreferences
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.ui.format.UnitFormatter
+import com.domex.bike.workout.ActiveWorkoutState
+import com.domex.bike.workout.WorkoutPhase
 
 object RideNotificationFormatter {
     fun formatContentText(
@@ -23,11 +25,16 @@ object RideNotificationFormatter {
         prefs: UserPreferences,
         statusLabel: String,
         primaryStatText: String,
-        resistanceLabel: String
+        resistanceLabel: String,
+        workoutSummaryText: String? = null
     ): String {
         return if (state.connectionState is ConnectionState.Connected) {
-            val elapsed = UnitFormatter.formatElapsed(state.elapsedSeconds)
-            "$statusLabel · $elapsed · $primaryStatText · $resistanceLabel"
+            if (!workoutSummaryText.isNullOrBlank()) {
+                "$statusLabel · $workoutSummaryText · $primaryStatText · $resistanceLabel"
+            } else {
+                val elapsed = UnitFormatter.formatElapsed(state.elapsedSeconds)
+                "$statusLabel · $elapsed · $primaryStatText · $resistanceLabel"
+            }
         } else {
             statusLabel
         }
@@ -57,12 +64,14 @@ class RideNotificationBuilder(private val context: Context) {
             state.targetResistance,
             DomyosProtocol.MAX_RESISTANCE
         )
+        val workoutSummaryText = state.activeWorkout?.let(::formatWorkoutSummary)
         val contentText = RideNotificationFormatter.formatContentText(
             state = state,
             prefs = prefs,
             statusLabel = statusLabel,
             primaryStatText = primaryStatText,
-            resistanceLabel = resistanceLabel
+            resistanceLabel = resistanceLabel,
+            workoutSummaryText = workoutSummaryText
         )
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -192,6 +201,35 @@ class RideNotificationBuilder(private val context: Context) {
 
             PrimaryStat.POWER ->
                 "${telemetry.estimatedWatts} ${context.getString(R.string.unit_watts)}"
+        }
+    }
+
+    private fun formatWorkoutSummary(activeWorkout: ActiveWorkoutState): String {
+        val segment = activeWorkout.currentSegment
+        val phaseName = context.getString(phaseStringRes(segment.phase))
+        val phaseLabel = if (segment.intervalIndex != null && segment.intervalCount != null) {
+            context.getString(
+                R.string.workout_phase_interval,
+                phaseName,
+                segment.intervalIndex,
+                segment.intervalCount
+            )
+        } else {
+            phaseName
+        }
+        val remainingText = UnitFormatter.formatElapsed(activeWorkout.workoutRemainingSeconds)
+        return context.getString(R.string.workout_notification_summary, phaseLabel, remainingText)
+    }
+
+    private fun phaseStringRes(phase: WorkoutPhase): Int {
+        return when (phase) {
+            WorkoutPhase.WARMUP -> R.string.workout_phase_warmup
+            WorkoutPhase.STEADY -> R.string.workout_phase_steady
+            WorkoutPhase.TEMPO -> R.string.workout_phase_tempo
+            WorkoutPhase.CLIMB -> R.string.workout_phase_climb
+            WorkoutPhase.HARD -> R.string.workout_phase_hard
+            WorkoutPhase.RECOVERY -> R.string.workout_phase_recovery
+            WorkoutPhase.COOLDOWN -> R.string.workout_phase_cooldown
         }
     }
 

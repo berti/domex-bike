@@ -45,5 +45,7 @@ data class UserPreferences(
     val unitSystem: UnitSystem = UnitSystem.METRIC,
     val primaryStat: PrimaryStat = PrimaryStat.CADENCE,
     val autoDisconnectTimeout: AutoDisconnectTimeout = AutoDisconnectTimeout.TEN_MINUTES,
-    val lastBike: LastBike? = null
+    val lastBike: LastBike? = null,
+    val workoutSoundCuesEnabled: Boolean = true,
+    val workoutVibrationCuesEnabled: Boolean = true
 )

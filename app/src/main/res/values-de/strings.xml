@@ -92,6 +92,17 @@
     <string name="notification_status_reconnecting">Wiederverbinden…</string>
     <string name="notification_action_disconnect">Trennen</string>
 
+    <!-- Workout Phases & Notification -->
+    <string name="workout_phase_warmup">Aufwärmen</string>
+    <string name="workout_phase_steady">Konstant</string>
+    <string name="workout_phase_tempo">Tempo</string>
+    <string name="workout_phase_climb">Anstieg</string>
+    <string name="workout_phase_hard">Intensiv</string>
+    <string name="workout_phase_recovery">Erholung</string>
+    <string name="workout_phase_cooldown">Abkühlen</string>
+    <string name="workout_phase_interval">%1$s %2$d/%3$d</string>
+    <string name="workout_notification_summary">%1$s · noch %2$s</string>
+
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>
     <string name="cd_back">Zurück</string>

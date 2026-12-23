@@ -2,6 +2,7 @@ package com.domex.bike.prefs
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,6 +21,8 @@ class UserPreferencesRepository(
         val AUTO_DISCONNECT_TIMEOUT = stringPreferencesKey("auto_disconnect_timeout")
         val LAST_BIKE_NAME = stringPreferencesKey("last_bike_name")
         val LAST_BIKE_ADDRESS = stringPreferencesKey("last_bike_address")
+        val WORKOUT_SOUND_CUES_ENABLED = booleanPreferencesKey("workout_sound_cues_enabled")
+        val WORKOUT_VIBRATION_CUES_ENABLED = booleanPreferencesKey("workout_vibration_cues_enabled")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -47,7 +50,9 @@ class UserPreferencesRepository(
                 prefs[Keys.AUTO_DISCONNECT_TIMEOUT],
                 AutoDisconnectTimeout.TEN_MINUTES
             ),
-            lastBike = lastBike
+            lastBike = lastBike,
+            workoutSoundCuesEnabled = prefs[Keys.WORKOUT_SOUND_CUES_ENABLED] ?: true,
+            workoutVibrationCuesEnabled = prefs[Keys.WORKOUT_VIBRATION_CUES_ENABLED] ?: true
         )
     }
 
@@ -77,6 +82,14 @@ class UserPreferencesRepository(
                 prefs[Keys.LAST_BIKE_ADDRESS] = bike.address
             }
         }
+    }
+
+    suspend fun setWorkoutSoundCuesEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.WORKOUT_SOUND_CUES_ENABLED] = enabled }
+    }
+
+    suspend fun setWorkoutVibrationCuesEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.WORKOUT_VIBRATION_CUES_ENABLED] = enabled }
     }
 
     private inline fun <reified T : Enum<T>> enumValueOrDefault(raw: String?, default: T): T {

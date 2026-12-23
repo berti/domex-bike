@@ -6,6 +6,7 @@ import com.domex.bike.prefs.UnitSystem
 import com.domex.bike.prefs.UserPreferences
 import com.domex.bike.protocol.DomyosTelemetry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RideNotificationFormatterTest {
@@ -77,5 +78,39 @@ class RideNotificationFormatterTest {
             resistanceLabel = "Lvl 8/15"
         )
         assertEquals("Reconnecting (1/3)…", text)
+    }
+
+    @Test
+    fun formatContentText_includesActiveWorkoutPhaseAndRemainingTimeWhenPresent() {
+        val state = RideSessionState(
+            connectionState = ConnectionState.Connected("Domyos-Bike-3775", "AA:BB"),
+            telemetry = DomyosTelemetry(cadenceRpm = 88, resistance = 11),
+            targetResistance = 11,
+            elapsedSeconds = 938,
+            timerStatus = TimerStatus.RUNNING
+        )
+        val prefs = UserPreferences(primaryStat = PrimaryStat.CADENCE, unitSystem = UnitSystem.METRIC)
+
+        val workoutText = RideNotificationFormatter.formatContentText(
+            state = state,
+            prefs = prefs,
+            statusLabel = "Riding",
+            primaryStatText = "88 RPM",
+            resistanceLabel = "Lvl 11/15",
+            workoutSummaryText = "Hard 2/4 · 14:22 left"
+        )
+        assertTrue(workoutText.contains("Hard 2/4 · 14:22 left"))
+        assertTrue(workoutText.contains("88 RPM"))
+        assertTrue(workoutText.contains("Lvl 11/15"))
+
+        val freeRideText = RideNotificationFormatter.formatContentText(
+            state = state,
+            prefs = prefs,
+            statusLabel = "Riding",
+            primaryStatText = "88 RPM",
+            resistanceLabel = "Lvl 11/15",
+            workoutSummaryText = null
+        )
+        assertEquals("Riding · 15:38 · 88 RPM · Lvl 11/15", freeRideText)
     }
 }
