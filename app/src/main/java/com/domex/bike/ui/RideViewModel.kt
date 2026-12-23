@@ -16,6 +16,7 @@ import com.domex.bike.prefs.UserPreferencesRepository
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.session.RideSessionManager
 import com.domex.bike.session.RideSessionState
+import com.domex.bike.workout.WorkoutPlan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +47,16 @@ data class MainUiState(
     val session: RideSessionState = RideSessionState(),
     val preferences: UserPreferences = UserPreferences(),
     val showSettings: Boolean = false,
-    val demoPedaling: Boolean = true
+    val showWorkoutPicker: Boolean = false,
+    val demoPedaling: Boolean = true,
+    val effectivePrimaryStat: PrimaryStat = preferences.primaryStat
+)
+
+private data class OverlayState(
+    val showSettings: Boolean,
+    val showWorkoutPicker: Boolean,
+    val workoutPrimaryStatOverride: PrimaryStat?,
+    val demoPedaling: Boolean
 )
 
 class RideViewModel(
@@ -56,21 +66,43 @@ class RideViewModel(
 ) : ViewModel() {
 
     private val _showSettings = MutableStateFlow(false)
+    private val _showWorkoutPicker = MutableStateFlow(false)
+    private val _workoutPrimaryStatOverride = MutableStateFlow<PrimaryStat?>(null)
     private val _demoPedaling = MutableStateFlow(true)
     private val _lastRetryAction = MutableStateFlow<RetryAction?>(null)
     private val primaryStatMutex = Mutex()
 
+    private val overlayState = combine(
+        _showSettings,
+        _showWorkoutPicker,
+        _workoutPrimaryStatOverride,
+        _demoPedaling
+    ) { showSettings, showWorkoutPicker, workoutPrimaryStatOverride, demoPedaling ->
+        OverlayState(
+            showSettings = showSettings,
+            showWorkoutPicker = showWorkoutPicker,
+            workoutPrimaryStatOverride = workoutPrimaryStatOverride,
+            demoPedaling = demoPedaling
+        )
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         sessionManager.state,
         preferencesRepository.preferences,
-        _showSettings,
-        _demoPedaling
-    ) { session, preferences, showSettings, demoPedaling ->
+        overlayState
+    ) { session, preferences, overlay ->
+        val effectivePrimaryStat = if (session.activeWorkout != null) {
+            overlay.workoutPrimaryStatOverride ?: preferences.primaryStat
+        } else {
+            preferences.primaryStat
+        }
         MainUiState(
             session = session,
             preferences = preferences,
-            showSettings = showSettings,
-            demoPedaling = demoPedaling
+            showSettings = overlay.showSettings,
+            showWorkoutPicker = overlay.showWorkoutPicker,
+            demoPedaling = overlay.demoPedaling,
+            effectivePrimaryStat = effectivePrimaryStat
         )
     }.stateIn(
         scope = viewModelScope,
@@ -96,13 +128,41 @@ class RideViewModel(
                     }
                 }
         }
+        viewModelScope.launch {
+            sessionManager.state
+                .map { it.connectionState }
+                .distinctUntilChanged()
+                .collect { connectionState ->
+                    if (connectionState !is ConnectionState.Connected &&
+                        connectionState !is ConnectionState.Reconnecting
+                    ) {
+                        _showWorkoutPicker.value = false
+                    }
+                }
+        }
+        viewModelScope.launch {
+            sessionManager.state
+                .map { it.activeWorkout != null }
+                .distinctUntilChanged()
+                .collect { hasActiveWorkout ->
+                    if (!hasActiveWorkout) {
+                        _workoutPrimaryStatOverride.value = null
+                    }
+                }
+        }
     }
 
     fun cyclePrimaryStat() {
         viewModelScope.launch {
             primaryStatMutex.withLock {
-                val current = preferencesRepository.preferences.first().primaryStat
-                preferencesRepository.setPrimaryStat(current.next())
+                if (sessionManager.state.value.activeWorkout != null) {
+                    val current = _workoutPrimaryStatOverride.value
+                        ?: preferencesRepository.preferences.first().primaryStat
+                    _workoutPrimaryStatOverride.value = current.next()
+                } else {
+                    val current = preferencesRepository.preferences.first().primaryStat
+                    preferencesRepository.setPrimaryStat(current.next())
+                }
             }
         }
     }
@@ -130,6 +190,18 @@ class RideViewModel(
     fun setAutoDisconnectTimeout(timeout: AutoDisconnectTimeout) {
         viewModelScope.launch {
             preferencesRepository.setAutoDisconnectTimeout(timeout)
+        }
+    }
+
+    fun setWorkoutSoundCuesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setWorkoutSoundCuesEnabled(enabled)
+        }
+    }
+
+    fun setWorkoutVibrationCuesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setWorkoutVibrationCuesEnabled(enabled)
         }
     }
 
@@ -206,6 +278,35 @@ class RideViewModel(
 
     fun closeSettings() {
         _showSettings.value = false
+    }
+
+    fun openWorkoutPicker() {
+        val connectionState = sessionManager.state.value.connectionState
+        if (connectionState is ConnectionState.Connected ||
+            connectionState is ConnectionState.Reconnecting
+        ) {
+            _showWorkoutPicker.value = true
+        }
+    }
+
+    fun closeWorkoutPicker() {
+        _showWorkoutPicker.value = false
+    }
+
+    fun startWorkout(plan: WorkoutPlan) {
+        if (sessionManager.state.value.connectionState !is ConnectionState.Connected) return
+        sessionManager.startWorkout(plan)
+        _workoutPrimaryStatOverride.value = PrimaryStat.CADENCE
+        _showWorkoutPicker.value = false
+    }
+
+    fun endWorkout() {
+        sessionManager.endWorkout()
+        _workoutPrimaryStatOverride.value = null
+    }
+
+    fun dismissWorkoutSummary() {
+        sessionManager.dismissWorkoutSummary()
     }
 
     fun clearLogs() {

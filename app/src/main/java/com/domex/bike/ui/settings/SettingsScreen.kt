@@ -78,6 +78,8 @@ fun SettingsScreen(
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
     onSelectAutoDisconnectTimeout: (AutoDisconnectTimeout) -> Unit,
+    onSetWorkoutSoundCuesEnabled: (Boolean) -> Unit = {},
+    onSetWorkoutVibrationCuesEnabled: (Boolean) -> Unit = {},
     onClearLogs: () -> Unit,
     onSetDemoPedaling: (Boolean) -> Unit,
     onEmitDemoConsoleButton: (ConsoleButton) -> Unit,
@@ -228,6 +230,60 @@ fun SettingsScreen(
                                     label = { Text(text = autoDisconnectTimeoutLabel(timeout)) }
                                 )
                             }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_workout_sound_cues_label),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_workout_sound_cues_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.workoutSoundCuesEnabled,
+                                onCheckedChange = onSetWorkoutSoundCuesEnabled
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_workout_vibration_cues_label),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_workout_vibration_cues_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.workoutVibrationCuesEnabled,
+                                onCheckedChange = onSetWorkoutVibrationCuesEnabled
+                            )
                         }
                     }
                 }

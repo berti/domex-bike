@@ -15,6 +15,9 @@ import com.domex.bike.prefs.UserPreferencesRepository
 import com.domex.bike.protocol.DomyosTelemetry
 import com.domex.bike.session.DisconnectNotice
 import com.domex.bike.session.RideSessionManager
+import com.domex.bike.workout.WorkoutCatalog
+import com.domex.bike.workout.WorkoutDifficulty
+import com.domex.bike.workout.WorkoutPresetId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +40,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -350,6 +355,161 @@ class RideViewModelTest {
         viewModel.dismissDisconnectNotice()
         awaitUntil { viewModel.uiState.value.session.disconnectNotice == null }
         assertNull(viewModel.uiState.value.session.disconnectNotice)
+    }
+
+    @Test
+    fun openAndCloseWorkoutPicker_andAutoCloseOnDisconnect() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        val bike = ScannedBike("Domyos-Bike-3775", "11:22:33:44:55:66", -50)
+        viewModel.connectBle(bike)
+        runCurrent()
+        fakeClient.emitConnection(ConnectionState.Connected(bike.name, bike.address))
+        awaitUntil { viewModel.uiState.value.session.connectionState is ConnectionState.Connected }
+
+        assertFalse(viewModel.uiState.value.showWorkoutPicker)
+        viewModel.openWorkoutPicker()
+        awaitUntil { viewModel.uiState.value.showWorkoutPicker }
+
+        viewModel.closeWorkoutPicker()
+        awaitUntil { !viewModel.uiState.value.showWorkoutPicker }
+
+        viewModel.openWorkoutPicker()
+        awaitUntil { viewModel.uiState.value.showWorkoutPicker }
+
+        viewModel.disconnect()
+        awaitUntil { !viewModel.uiState.value.showWorkoutPicker }
+        assertFalse(viewModel.uiState.value.showWorkoutPicker)
+    }
+
+    @Test
+    fun startWorkout_focusesCadenceWithoutMutatingSavedPrimaryStat_cyclesTransiently_andRestoresOnEnd() =
+        runTest(testDispatcher) {
+            val fakeClient = FakeBikeClient()
+            val sessionManager = RideSessionManager(
+                scope = backgroundScope,
+                bleClientFactory = { fakeClient },
+                simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+            )
+            val prefsRepo = createPreferencesRepository()
+            prefsRepo.setPrimaryStat(PrimaryStat.POWER)
+            val serviceActions = FakeRideServiceActions(sessionManager)
+            val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+            awaitUntil { viewModel.uiState.value.preferences.primaryStat == PrimaryStat.POWER }
+            assertEquals(PrimaryStat.POWER, viewModel.uiState.value.effectivePrimaryStat)
+
+            val bike = ScannedBike("Domyos-Bike-3775", "11:22:33:44:55:66", -50)
+            viewModel.connectBle(bike)
+            runCurrent()
+            fakeClient.emitConnection(ConnectionState.Connected(bike.name, bike.address))
+            awaitUntil { viewModel.uiState.value.session.connectionState is ConnectionState.Connected }
+
+            val plan = WorkoutCatalog.buildPlan(
+                presetId = WorkoutPresetId.ENDURANCE,
+                durationId = "30m",
+                difficulty = WorkoutDifficulty.STANDARD
+            )
+            viewModel.startWorkout(plan)
+            awaitUntil {
+                viewModel.uiState.value.session.activeWorkout != null &&
+                    viewModel.uiState.value.effectivePrimaryStat == PrimaryStat.CADENCE
+            }
+            assertEquals(PrimaryStat.POWER, viewModel.uiState.value.preferences.primaryStat)
+            assertEquals(PrimaryStat.POWER, prefsRepo.preferences.first().primaryStat)
+
+            viewModel.cyclePrimaryStat()
+            awaitUntil { viewModel.uiState.value.effectivePrimaryStat == PrimaryStat.SPEED }
+            assertEquals(PrimaryStat.POWER, viewModel.uiState.value.preferences.primaryStat)
+            assertEquals(PrimaryStat.POWER, prefsRepo.preferences.first().primaryStat)
+
+            viewModel.endWorkout()
+            awaitUntil {
+                viewModel.uiState.value.session.activeWorkout == null &&
+                    viewModel.uiState.value.effectivePrimaryStat == PrimaryStat.POWER
+            }
+            assertEquals(PrimaryStat.POWER, viewModel.uiState.value.effectivePrimaryStat)
+            assertEquals(PrimaryStat.POWER, prefsRepo.preferences.first().primaryStat)
+        }
+
+    @Test
+    fun workoutCuePreferenceSetters_updatePreferences() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        runCurrent()
+        assertTrue(viewModel.uiState.value.preferences.workoutSoundCuesEnabled)
+        assertTrue(viewModel.uiState.value.preferences.workoutVibrationCuesEnabled)
+
+        viewModel.setWorkoutSoundCuesEnabled(false)
+        awaitUntil { !viewModel.uiState.value.preferences.workoutSoundCuesEnabled }
+        assertFalse(prefsRepo.preferences.first().workoutSoundCuesEnabled)
+
+        viewModel.setWorkoutVibrationCuesEnabled(false)
+        awaitUntil { !viewModel.uiState.value.preferences.workoutVibrationCuesEnabled }
+        assertFalse(prefsRepo.preferences.first().workoutVibrationCuesEnabled)
+    }
+
+    @Test
+    fun startWorkout_closesPicker_andDismissWorkoutSummary_clearsSummary() = runTest(testDispatcher) {
+        val fakeClient = FakeBikeClient()
+        val sessionManager = RideSessionManager(
+            scope = backgroundScope,
+            bleClientFactory = { fakeClient },
+            simulatedClientFactory = { SimulatedBikeClient(backgroundScope) },
+            clockMillis = { testScheduler.currentTime }
+        )
+        val prefsRepo = createPreferencesRepository()
+        val serviceActions = FakeRideServiceActions(sessionManager)
+        val viewModel = createViewModel(sessionManager, prefsRepo, serviceActions)
+
+        val bike = ScannedBike("Domyos-Bike-3775", "11:22:33:44:55:66", -50)
+        viewModel.connectBle(bike)
+        runCurrent()
+        fakeClient.emitConnection(ConnectionState.Connected(bike.name, bike.address))
+        awaitUntil { viewModel.uiState.value.session.connectionState is ConnectionState.Connected }
+
+        viewModel.openWorkoutPicker()
+        awaitUntil { viewModel.uiState.value.showWorkoutPicker }
+
+        val plan = WorkoutCatalog.buildPlan(
+            presetId = WorkoutPresetId.ENDURANCE,
+            durationId = "30m",
+            difficulty = WorkoutDifficulty.STANDARD
+        )
+        viewModel.startWorkout(plan)
+        awaitUntil {
+            !viewModel.uiState.value.showWorkoutPicker &&
+                viewModel.uiState.value.session.activeWorkout != null
+        }
+
+        viewModel.togglePause()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        awaitUntil { (viewModel.uiState.value.session.activeWorkout?.workoutElapsedSeconds ?: 0) >= 1 }
+
+        viewModel.endWorkout()
+        awaitUntil { viewModel.uiState.value.session.completedWorkoutSummary != null }
+        assertNotNull(viewModel.uiState.value.session.completedWorkoutSummary)
+
+        viewModel.dismissWorkoutSummary()
+        awaitUntil { viewModel.uiState.value.session.completedWorkoutSummary == null }
+        assertNull(viewModel.uiState.value.session.completedWorkoutSummary)
     }
 
     private class FakeRideServiceActions(

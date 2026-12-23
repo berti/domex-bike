@@ -103,6 +103,78 @@
     <string name="workout_phase_interval">%1$s %2$d/%3$d</string>
     <string name="workout_notification_summary">%1$s · noch %2$s</string>
 
+    <!-- Workouts Catalog & Picker -->
+    <string name="action_workouts">Workouts</string>
+    <string name="workout_picker_title">Workouts</string>
+    <string name="workout_picker_subtitle">Strukturierte Einheiten mit automatischem Widerstand und Ziel-Trittfrequenz.</string>
+    <string name="workout_section_duration">Dauer</string>
+    <string name="workout_section_difficulty">Schwierigkeit</string>
+    <string name="workout_section_structure">Aufbau</string>
+    <string name="workout_default_tag">Standard</string>
+    <string name="workout_recovery_stays_low_note">Aufwärmen, Erholung und Abkühlen bleiben niedrig.</string>
+    <string name="workout_picker_reconnecting_hint">Warte auf die Wiederverbindung, um ein Workout zu starten.</string>
+    <string name="action_start_workout">Workout starten</string>
+
+    <string name="workout_preset_endurance_title">Zone-2-Grundlage</string>
+    <string name="workout_preset_endurance_tagline">Gleichmäßige Ausdauerfahrt für aerobe Basis und Fettstoffwechsel.</string>
+    <string name="workout_preset_rolling_hills_title">Hügelwellen</string>
+    <string name="workout_preset_rolling_hills_tagline">Rhythmische Tempowellen im Wechsel aus Anstiegen und Erholungstälern.</string>
+    <string name="workout_preset_hill_pyramid_title">Bergpyramide</string>
+    <string name="workout_preset_hill_pyramid_tagline">Stufenweiser Anstieg im Sitzen bis zur Spitze und wieder hinab.</string>
+    <string name="workout_preset_cardio_4x4_title">4×4-Kardiointervalle</string>
+    <string name="workout_preset_cardio_4x4_tagline">Lange VO₂max-Intervalle nach norwegischem Vorbild mit aktiver Erholung.</string>
+    <string name="workout_preset_quick_hiit_title">Kurz-HIIT 40/20</string>
+    <string name="workout_preset_quick_hiit_tagline">Knackige 40-Sek.-Sprints mit hoher Trittfrequenz und 20 Sek. Erholung.</string>
+
+    <string name="workout_difficulty_easier">Leichter</string>
+    <string name="workout_difficulty_standard">Standard</string>
+    <string name="workout_difficulty_harder">Schwerer</string>
+    <string name="workout_difficulty_peak">Spitze</string>
+
+    <string name="workout_duration_minutes">%1$d Min.</string>
+    <string name="workout_duration_minutes_repeats">%1$d Min. · %2$d×</string>
+    <string name="workout_resistance_range">Stufe %1$d–%2$d</string>
+    <string name="workout_resistance_single">Stufe %1$d</string>
+    <string name="workout_work_resistance_range">Belastung Stufe %1$d–%2$d</string>
+    <string name="workout_work_resistance_single">Belastung Stufe %1$d</string>
+    <string name="workout_cadence_range">%1$d–%2$d U/min</string>
+    <string name="workout_cadence_target_range">%1$d–%2$d</string>
+    <string name="workout_structure_endurance">%1$d Min. Aufw. · %2$d Min. konstant @ %3$d (%4$d–%5$d U/min) · %6$d Min. Abk.</string>
+    <string name="workout_structure_rolling_hills">%1$d Min. Aufw. · %2$d×(%3$d Min. @ %4$d / %5$d Min. @ %6$d / %7$d Min. @ %8$d) · %9$d Min. Abk.</string>
+    <string name="workout_structure_hill_pyramid">%1$d Min. Aufw. · %2$d-stufige Pyramide (%3$s) · %4$d Min. Abk.</string>
+    <string name="workout_structure_cardio_4x4">%1$d Min. Aufw. · %2$d×(%3$d Min. @ %4$d, %5$d–%6$d U/min / %7$d Min. @ %8$d) · %9$d Min. Abk.</string>
+    <string name="workout_structure_quick_hiit">%1$d Min. Aufw. · %2$d×(%3$d Sek. @ %4$d, %5$d–%6$d U/min / %7$d Sek. @ %8$d) · %9$d Min. Abk.</string>
+
+    <!-- Active Workout & Dialogs -->
+    <string name="workout_time_left_label">Workout Rest</string>
+    <string name="workout_ride_total_label">Fahrt gesamt</string>
+    <string name="workout_countdown_left">noch %1$s</string>
+    <string name="workout_next_segment">Weiter: %1$s · %2$d</string>
+    <string name="workout_final_segment">Letzter Abschnitt</string>
+    <string name="action_end_workout_short">Beenden</string>
+    <string name="action_end_workout">Workout beenden</string>
+    <string name="action_keep_riding">Weiterfahren</string>
+    <string name="dialog_end_workout_title">Aktuelles Workout beenden?</string>
+    <string name="dialog_end_workout_message">Der Widerstand kehrt auf 1 zurück. Deine bisherigen Trainingsdaten bleiben in der freien Fahrt erhalten.</string>
+    <string name="dialog_replace_workout_title">Aktuelles Workout ersetzen?</string>
+    <string name="dialog_replace_workout_message">Beim Start eines neuen Workouts wird dein aktueller Fortschritt in diesem Workout ersetzt.</string>
+    <string name="action_replace_workout">Ersetzen</string>
+    <string name="dialog_reset_workout_message">Verstrichene Zeit, Distanz und Kalorien werden auf null zurückgesetzt und das aktuelle Workout startet ab 0:00 neu.</string>
+
+    <!-- Workout Summary Dialog -->
+    <string name="workout_summary_complete_badge">Workout abgeschlossen</string>
+    <string name="workout_summary_ended_badge">Workout beendet</string>
+    <string name="workout_summary_elapsed_of_planned">%1$s · %2$s / %3$s</string>
+    <string name="workout_summary_duration">Dauer</string>
+    <string name="workout_summary_distance">Distanz</string>
+    <string name="workout_summary_avg_cadence">Ø Trittfrequenz</string>
+    <string name="workout_summary_avg_resistance">Ø Widerstand</string>
+    <string name="workout_summary_calories">Kalorien</string>
+    <string name="workout_summary_avg_power">Ø Gesch. Leistung</string>
+    <string name="workout_summary_value_unit">%1$s %2$s</string>
+    <string name="action_new_workout">Neues Workout</string>
+    <string name="action_back_to_free_ride">Zurück zur freien Fahrt</string>
+
     <!-- Settings Screen -->
     <string name="settings_title">Einstellungen</string>
     <string name="cd_back">Zurück</string>
@@ -119,6 +191,10 @@
     <string name="settings_auto_disconnect_label">Automatisch trennen bei Inaktivität</string>
     <string name="auto_disconnect_off">Aus</string>
     <string name="auto_disconnect_minutes">%1$d Min.</string>
+    <string name="settings_workout_sound_cues_label">Workout-Signaltöne</string>
+    <string name="settings_workout_sound_cues_subtitle">Sanfte Countdown- und Wechseltöne während Workouts abspielen.</string>
+    <string name="settings_workout_vibration_cues_label">Workout-Vibration</string>
+    <string name="settings_workout_vibration_cues_subtitle">Kurz bei Abschnittswechseln und am Workout-Ende vibrieren.</string>
     <string name="settings_section_diagnostics">Diagnose</string>
     <string name="settings_ble_logs">BLE-Diagnoseprotokoll</string>
     <string name="settings_ble_logs_empty">Noch keine BLE-Ereignisse aufgezeichnet.</string>
