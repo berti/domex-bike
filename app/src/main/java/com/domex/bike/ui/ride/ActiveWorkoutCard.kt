@@ -22,10 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.domex.bike.R
@@ -78,20 +80,34 @@ fun ActiveWorkoutCard(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
-                // Header: Row 1 = Current segment + time left inside one pill; Row 2 = Next segment
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+                // Header: opposite corners on 1 row when both pills fit; wraps cleanly to 2 rows otherwise
+                val currentLabel = stringResource(
+                    R.string.workout_current_segment,
+                    workoutPhaseLabel(currentSegment).uppercase(),
+                    activeWorkout.currentEffectiveResistance
+                )
+                val countdownText = stringResource(
+                    R.string.workout_countdown_left,
+                    UnitFormatter.formatElapsed(activeWorkout.segmentRemainingSeconds)
+                )
+                val nextText = if (nextSegment != null) {
+                    val nextEffective = activeWorkout.effectiveResistanceFor(
+                        activeWorkout.currentSegmentIndex + 1
+                    )
+                    stringResource(
+                        R.string.workout_next_segment,
+                        stringResource(workoutPhaseLabelRes(nextSegment.phase)),
+                        nextEffective
+                    )
+                } else {
+                    stringResource(R.string.workout_final_segment)
+                }
+
+                AdaptiveHeaderRow(
+                    horizontalGap = 8.dp,
+                    verticalGap = if (compact) 4.dp else 6.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val currentLabel = stringResource(
-                        R.string.workout_current_segment,
-                        workoutPhaseLabel(currentSegment).uppercase(),
-                        activeWorkout.currentEffectiveResistance
-                    )
-                    val countdownText = stringResource(
-                        R.string.workout_countdown_left,
-                        UnitFormatter.formatElapsed(activeWorkout.segmentRemainingSeconds)
-                    )
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = phaseColor.copy(alpha = 0.18f)
@@ -123,7 +139,7 @@ fun ActiveWorkoutCard(
                                     fontSize = pillTextSize,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = phaseColor.copy(alpha = 0.65f),
+                                color = phaseColor.copy(alpha = 0.7f),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -131,27 +147,14 @@ fun ActiveWorkoutCard(
                                 text = countdownText,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = pillTextSize,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = "tnum"
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = phaseColor,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
-                    }
-
-                    val nextText = if (nextSegment != null) {
-                        val nextEffective = activeWorkout.effectiveResistanceFor(
-                            activeWorkout.currentSegmentIndex + 1
-                        )
-                        stringResource(
-                            R.string.workout_next_segment,
-                            stringResource(workoutPhaseLabelRes(nextSegment.phase)),
-                            nextEffective
-                        )
-                    } else {
-                        stringResource(R.string.workout_final_segment)
                     }
 
                     Surface(
@@ -248,6 +251,63 @@ fun ActiveWorkoutCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Places two header pills on opposite ends of a single row when both fit within [maxWidth],
+ * and wraps the second pill onto a second row cleanly otherwise.
+ */
+@Composable
+private fun AdaptiveHeaderRow(
+    horizontalGap: Dp,
+    verticalGap: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(looseConstraints) }
+        if (placeables.isEmpty()) {
+            return@Layout layout(constraints.minWidth, constraints.minHeight) {}
+        }
+        if (placeables.size == 1) {
+            val first = placeables[0]
+            val width = maxOf(constraints.minWidth, first.width)
+            return@Layout layout(width, first.height) {
+                first.placeRelative(0, 0)
+            }
+        }
+
+        val first = placeables[0]
+        val second = placeables[1]
+        val hGapPx = horizontalGap.roundToPx()
+        val vGapPx = verticalGap.roundToPx()
+        val availableWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            first.width + hGapPx + second.width
+        }
+
+        if (first.width + hGapPx + second.width <= availableWidth) {
+            val rowHeight = maxOf(first.height, second.height)
+            layout(availableWidth, rowHeight) {
+                first.placeRelative(0, (rowHeight - first.height) / 2)
+                second.placeRelative(
+                    availableWidth - second.width,
+                    (rowHeight - second.height) / 2
+                )
+            }
+        } else {
+            val totalHeight = first.height + vGapPx + second.height
+            layout(availableWidth, totalHeight) {
+                first.placeRelative(0, 0)
+                second.placeRelative(0, first.height + vGapPx)
             }
         }
     }
