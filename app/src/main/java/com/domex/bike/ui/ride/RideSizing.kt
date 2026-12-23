@@ -28,6 +28,7 @@ private const val PUNCTUATION_WIDTH_EM = 0.36f
 private const val UNIT_FONT_RATIO = 0.35f
 private const val STAT_UNIT_GAP_DP = 6f
 private const val RESISTANCE_TWO_DIGIT_EM = 2f * DIGIT_WIDTH_EM
+internal const val DELTA_BADGE_RESERVE_DP = 40f
 private const val LONGEST_SESSION_BUTTON_CHARS = 12 // "Zurücksetzen"
 private const val SESSION_BUTTON_CHAR_WIDTH_EM = 0.56f
 
@@ -140,8 +141,13 @@ internal fun computeResistanceSizing(
         val maxByHeightDp = ((middleRowH - hintHeightDp).coerceAtLeast(24f) / 1.04f) * 0.92f
         val minReadoutDp = if (showSlider) 28f else 24f
         val minIconDp = if (showSlider) 44f else 28f
+        val readoutWidthBudgetDp = if (showSlider) {
+            centerW * 0.90f
+        } else {
+            (centerW - DELTA_BADGE_RESERVE_DP).coerceAtLeast(24f) * 0.90f
+        }
         readoutDp = minOf(
-            centerW * 0.90f / RESISTANCE_TWO_DIGIT_EM,
+            readoutWidthBudgetDp / RESISTANCE_TWO_DIGIT_EM,
             maxByHeightDp
         ).coerceIn(minReadoutDp, 128f)
         iconDp = (minOf(buttonW, middleRowH) * 0.48f).coerceIn(minIconDp, 84f)

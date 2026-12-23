@@ -110,7 +110,6 @@
     <string name="workout_section_duration">Duración</string>
     <string name="workout_section_difficulty">Dificultad</string>
     <string name="workout_section_structure">Estructura</string>
-    <string name="workout_default_tag">Predet.</string>
     <string name="workout_recovery_stays_low_note">El calentamiento, la recuperación y el enfriamiento se mantienen bajos.</string>
     <string name="workout_picker_reconnecting_hint">Espera a que se reconecte para iniciar un entreno.</string>
     <string name="action_start_workout">Iniciar entreno</string>

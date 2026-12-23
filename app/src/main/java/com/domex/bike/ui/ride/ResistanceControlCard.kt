@@ -123,11 +123,6 @@ fun ResistanceControlCard(
             )
             val buttonWeight = if (showSlider) 0.31f else 0.27f
             val centerWeight = if (showSlider) 0.38f else 0.46f
-            val readoutFontSizeSp = if (!showSlider && horizontalControls) {
-                sizing.readoutSp * 0.78f
-            } else {
-                sizing.readoutSp
-            }
 
             Column(
                 modifier = Modifier
@@ -187,8 +182,9 @@ fun ResistanceControlCard(
                             ResistanceReadout(
                                 level = displayedLevel,
                                 enabled = enabled,
-                                fontSizeSp = readoutFontSizeSp,
-                                delta = activeDelta
+                                fontSizeSp = sizing.readoutSp,
+                                delta = activeDelta,
+                                deltaFontSizeSp = sizing.hintSp
                             )
                             AdjustingHintSlot(
                                 showHint = showAdjustingHint,
@@ -221,8 +217,9 @@ fun ResistanceControlCard(
                         ResistanceReadout(
                             level = displayedLevel,
                             enabled = enabled,
-                            fontSizeSp = readoutFontSizeSp,
-                            delta = activeDelta
+                            fontSizeSp = sizing.readoutSp,
+                            delta = activeDelta,
+                            deltaFontSizeSp = sizing.hintSp
                         )
                         AdjustingHintSlot(
                             showHint = showAdjustingHint,
@@ -354,11 +351,12 @@ private fun ResistanceReadout(
     level: Int,
     enabled: Boolean,
     fontSizeSp: Float,
-    delta: Int? = null
+    delta: Int? = null,
+    deltaFontSizeSp: Float
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = level.toString(),
@@ -388,12 +386,14 @@ private fun ResistanceReadout(
                 Text(
                     text = deltaLabel,
                     style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = deltaFontSizeSp.sp,
+                        lineHeight = (deltaFontSizeSp * 1.2f).sp,
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
                     ),
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                 )
             }
         }

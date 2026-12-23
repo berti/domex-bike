@@ -283,10 +283,12 @@ fun TimeStatCard(
     showWorkoutRemaining: Boolean = true,
     onToggleTimeMode: (() -> Unit)? = null
 ) {
-    val isWorkoutMode = workoutRemainingSeconds != null
-    val displayWorkoutRemaining = isWorkoutMode && showWorkoutRemaining
-    val formatted = if (displayWorkoutRemaining) {
-        UnitFormatter.formatElapsed(workoutRemainingSeconds!!)
+    val remaining = workoutRemainingSeconds
+    val isWorkoutMode = remaining != null
+    val canToggleTimeMode = remaining != null && onToggleTimeMode != null
+    val displayWorkoutRemaining = remaining != null && showWorkoutRemaining
+    val formatted = if (remaining != null && showWorkoutRemaining) {
+        UnitFormatter.formatElapsed(remaining)
     } else {
         UnitFormatter.formatElapsed(elapsedSeconds)
     }
@@ -295,13 +297,13 @@ fun TimeStatCard(
         isWorkoutMode -> stringResource(R.string.workout_ride_total_label).uppercase()
         else -> stringResource(R.string.stat_total_time).uppercase()
     }
-    val subtitleText = if (isWorkoutMode) {
+    val subtitleText = if (remaining != null) {
         if (showWorkoutRemaining) {
             "${stringResource(R.string.workout_ride_total_label)} ${UnitFormatter.formatElapsed(elapsedSeconds)}"
         } else {
             stringResource(
                 R.string.workout_countdown_left,
-                UnitFormatter.formatElapsed(workoutRemainingSeconds!!)
+                UnitFormatter.formatElapsed(remaining)
             )
         }
     } else {
@@ -349,7 +351,7 @@ fun TimeStatCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (isWorkoutMode) {
+                    if (canToggleTimeMode) {
                         Icon(
                             imageVector = Icons.Rounded.SwapHoriz,
                             contentDescription = null,
@@ -395,7 +397,7 @@ fun TimeStatCard(
         }
     }
 
-    if (isWorkoutMode && onToggleTimeMode != null) {
+    if (remaining != null && onToggleTimeMode != null) {
         Card(
             onClick = onToggleTimeMode,
             shape = RoundedCornerShape(22.dp),

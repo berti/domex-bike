@@ -110,7 +110,6 @@
     <string name="workout_section_duration">Dauer</string>
     <string name="workout_section_difficulty">Schwierigkeit</string>
     <string name="workout_section_structure">Aufbau</string>
-    <string name="workout_default_tag">Standard</string>
     <string name="workout_recovery_stays_low_note">Aufwärmen, Erholung und Abkühlen bleiben niedrig.</string>
     <string name="workout_picker_reconnecting_hint">Warte auf die Wiederverbindung, um ein Workout zu starten.</string>
     <string name="action_start_workout">Workout starten</string>
@@ -170,7 +169,7 @@
     <string name="workout_summary_avg_cadence">Ø Trittfrequenz</string>
     <string name="workout_summary_avg_resistance">Ø Widerstand</string>
     <string name="workout_summary_calories">Kalorien</string>
-    <string name="workout_summary_avg_power">Ø Gesch. Leistung</string>
+    <string name="workout_summary_avg_power">Ø gesch. Leistung</string>
     <string name="workout_summary_value_unit">%1$s %2$s</string>
     <string name="action_new_workout">Neues Workout</string>
     <string name="action_back_to_free_ride">Zurück zur freien Fahrt</string>

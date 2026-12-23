@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.dp
 import com.domex.bike.protocol.DomyosProtocol
-import com.domex.bike.workout.WorkoutPhase
 import com.domex.bike.workout.WorkoutSegment
 
 @Composable
@@ -26,25 +25,10 @@ fun WorkoutProfileChart(
     showGridLines: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val warmupRestColor = MaterialTheme.colorScheme.secondary
-    val steadyTempoColor = MaterialTheme.colorScheme.primary
-    val climbHardColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val playheadColor = MaterialTheme.colorScheme.onSurface
 
-    val barColors = segments.map { segment ->
-        when (segment.phase) {
-            WorkoutPhase.WARMUP,
-            WorkoutPhase.RECOVERY,
-            WorkoutPhase.COOLDOWN -> warmupRestColor
-
-            WorkoutPhase.STEADY,
-            WorkoutPhase.TEMPO -> steadyTempoColor
-
-            WorkoutPhase.CLIMB,
-            WorkoutPhase.HARD -> climbHardColor
-        }
-    }
+    val barColors = segments.map { segment -> workoutPhaseColor(segment.phase) }
 
     Canvas(modifier = modifier.clipToBounds()) {
         if (segments.isEmpty() || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -60,7 +44,12 @@ fun WorkoutProfileChart(
             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
             val gridLevels = listOf(5, 10, 15)
             gridLevels.forEach { level ->
-                val y = chartBottom - (level / maxLevel) * chartHeight
+                val rawY = chartBottom - (level / maxLevel) * chartHeight
+                val y = if (level == DomyosProtocol.MAX_RESISTANCE && progressFraction == null) {
+                    rawY + 0.5.dp.toPx()
+                } else {
+                    rawY
+                }
                 drawLine(
                     color = gridColor,
                     start = Offset(0f, y),
@@ -135,7 +124,11 @@ fun WorkoutProfileChart(
 
         if (progressFraction != null) {
             val clamped = progressFraction.coerceIn(0f, 1f)
-            val playheadX = (clamped * size.width).coerceIn(1.dp.toPx(), size.width - 1.dp.toPx())
+            val halfLinePx = 1.dp.toPx()
+            val maxPlayheadX = maxOf(halfLinePx, size.width - halfLinePx)
+            val playheadX = (clamped * size.width).coerceIn(halfLinePx, maxPlayheadX)
+            val capRadius = 3.5.dp.toPx()
+            val capCenterX = playheadX.coerceIn(capRadius, maxOf(capRadius, size.width - capRadius))
             drawLine(
                 color = playheadColor,
                 start = Offset(playheadX, topPadding),
@@ -144,8 +137,8 @@ fun WorkoutProfileChart(
             )
             drawCircle(
                 color = playheadColor,
-                radius = 3.5.dp.toPx(),
-                center = Offset(playheadX, topPadding)
+                radius = capRadius,
+                center = Offset(capCenterX, topPadding)
             )
         }
     }

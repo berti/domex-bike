@@ -951,7 +951,7 @@ class RideSessionManager(
         } else {
             stopInactivityTimerLocked()
         }
-        return workoutResistanceToSend
+        return if (connectionState is ConnectionState.Connected) workoutResistanceToSend else null
     }
 
     private fun clearSessionFieldsLocked(resetResistance: Boolean) {

@@ -251,6 +251,40 @@ class RideSizingTest {
     }
 
     @Test
+    fun workoutResistanceSizing_reservesDeltaBadgeWidthOnNarrowPortrait() {
+        val cardWidthDp = 328f
+        val innerRowW = cardWidthDp - 32f - 20f
+        val centerWidthDp = innerRowW * 0.46f
+
+        listOf(156f, 200f).forEach { cardHeightDp ->
+            listOf(1.0f, 2.0f).forEach { fontScale ->
+                val sizing = computeResistanceSizing(
+                    cardWidthDp = cardWidthDp,
+                    cardHeightDp = cardHeightDp,
+                    horizontalControls = true,
+                    fontScale = fontScale,
+                    showSlider = false
+                )
+                val minReadout = 24f / fontScale
+                val estimatedRowWidth =
+                    sizing.readoutSp * fontScale * 1.28f + DELTA_BADGE_RESERVE_DP
+                assertTrue(
+                    "h=$cardHeightDp fontScale=$fontScale: rowWidth=$estimatedRowWidth > centerWidth=$centerWidthDp",
+                    estimatedRowWidth <= centerWidthDp
+                )
+                assertTrue(
+                    "h=$cardHeightDp fontScale=$fontScale: readoutSp=${sizing.readoutSp} < minReadout=$minReadout",
+                    sizing.readoutSp >= minReadout
+                )
+                assertTrue(
+                    "h=$cardHeightDp fontScale=$fontScale: hintLineH > hintHeightDp",
+                    sizing.hintSp * fontScale * 1.2f <= sizing.hintHeightDp
+                )
+            }
+        }
+    }
+
+    @Test
     fun tinyAndZeroContainers_clampSafelyWithoutNaNOrInversion() {
         listOf(100f to 64f, 0f to 0f).forEach { (w, h) ->
             val stat = computeStatTextSizing(w, h, fontScale = 1f, valueText = "78", unitText = "RPM")

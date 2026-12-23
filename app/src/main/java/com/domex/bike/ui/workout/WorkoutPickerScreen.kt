@@ -249,9 +249,21 @@ fun WorkoutPickerScreen(
         AlertDialog(
             onDismissRequest = { pendingReplacePlan = null },
             title = { Text(text = stringResource(R.string.dialog_replace_workout_title)) },
-            text = { Text(text = stringResource(R.string.dialog_replace_workout_message)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = stringResource(R.string.dialog_replace_workout_message))
+                    if (!controlsEnabled) {
+                        Text(
+                            text = stringResource(R.string.workout_picker_reconnecting_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = controlsEnabled,
                     onClick = {
                         pendingReplacePlan = null
                         onStartWorkout(replaceTarget)
