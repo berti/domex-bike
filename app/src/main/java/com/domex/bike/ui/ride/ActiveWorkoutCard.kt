@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -65,13 +64,12 @@ fun ActiveWorkoutCard(
                 .fillMaxHeight()
         ) {
             val hasBoundedHeight = constraints.hasBoundedHeight
-            val compact = hasBoundedHeight && maxHeight < 170.dp
+            val compact = hasBoundedHeight && maxHeight < 210.dp
             val horizontalPadding = if (compact) 14.dp else 16.dp
             val verticalPadding = if (compact) 10.dp else 14.dp
-            val sectionGap = if (compact) 6.dp else 10.dp
-            val innerWidth = (maxWidth - horizontalPadding * 2).coerceAtLeast(120.dp)
-            val rowTextSize = if (compact) 13.5.sp else 15.sp
-            val pillTextSize = if (compact) 12.sp else 13.sp
+            val sectionGap = if (compact) 6.dp else 8.dp
+            val rowTextSize = if (compact) 14.sp else 15.sp
+            val pillTextSize = if (compact) 12.5.sp else 13.5.sp
 
             Column(
                 modifier = Modifier
@@ -80,15 +78,14 @@ fun ActiveWorkoutCard(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
-                // Top row: Now -> Time left -> Next
-                Row(
+                // Header: Row 1 = Current segment + time left; Row 2 = Next segment
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val currentLabel = stringResource(
@@ -103,7 +100,7 @@ fun ActiveWorkoutCard(
                         ) {
                             Text(
                                 text = currentLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = pillTextSize,
                                     fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = "tnum"
@@ -113,7 +110,7 @@ fun ActiveWorkoutCard(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(
-                                    horizontal = if (compact) 8.dp else 10.dp,
+                                    horizontal = if (compact) 9.dp else 11.dp,
                                     vertical = if (compact) 3.dp else 4.dp
                                 )
                             )
@@ -132,7 +129,7 @@ fun ActiveWorkoutCard(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.padding(start = 10.dp)
                         )
                     }
 
@@ -151,10 +148,7 @@ fun ActiveWorkoutCard(
 
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .widthIn(max = innerWidth * 0.44f)
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest
                     ) {
                         Text(
                             text = nextText,
@@ -163,12 +157,12 @@ fun ActiveWorkoutCard(
                                 fontWeight = FontWeight.Medium,
                                 fontFeatureSettings = "tnum"
                             ),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(
-                                horizontal = if (compact) 8.dp else 10.dp,
+                                horizontal = if (compact) 9.dp else 11.dp,
                                 vertical = if (compact) 3.dp else 4.dp
                             )
                         )
@@ -196,7 +190,7 @@ fun ActiveWorkoutCard(
                     modifier = chartModifier
                 )
 
-                // Bottom row: Workout title + End button (same prominence as top row)
+                // Bottom row: Workout title + End button (same text size as top row)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

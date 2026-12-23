@@ -40,19 +40,20 @@ class WorkoutCuePlayer(context: Context) {
 
     private fun playTone(event: WorkoutCueEvent) {
         val (toneType, durationMs) = when (event) {
-            is WorkoutCueEvent.CountdownTick -> ToneGenerator.TONE_PROP_BEEP to 60
+            is WorkoutCueEvent.CountdownTick -> ToneGenerator.TONE_PROP_BEEP to 100
             is WorkoutCueEvent.SegmentChanged -> if (event.isHarder) {
-                ToneGenerator.TONE_PROP_BEEP2 to 160
+                ToneGenerator.TONE_PROP_BEEP2 to 220
             } else {
-                ToneGenerator.TONE_PROP_ACK to 140
+                ToneGenerator.TONE_PROP_ACK to 200
             }
-            WorkoutCueEvent.WorkoutCompleted -> ToneGenerator.TONE_PROP_BEEP2 to 250
+            WorkoutCueEvent.WorkoutCompleted -> ToneGenerator.TONE_PROP_PROMPT to 350
         }
         synchronized(lock) {
             val generator = toneGenerator ?: runCatching {
-                ToneGenerator(AudioManager.STREAM_NOTIFICATION, TONE_VOLUME)
+                ToneGenerator(AudioManager.STREAM_MUSIC, TONE_VOLUME)
             }.getOrNull()?.also { toneGenerator = it } ?: return
             runCatching {
+                generator.stopTone()
                 generator.startTone(toneType, durationMs)
             }
         }
@@ -91,6 +92,6 @@ class WorkoutCuePlayer(context: Context) {
     }
 
     private companion object {
-        const val TONE_VOLUME = 70
+        const val TONE_VOLUME = 95
     }
 }

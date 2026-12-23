@@ -128,7 +128,7 @@ fun ResistanceControlCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (hasBoundedHeight) Modifier.fillMaxHeight() else Modifier)
-                    .weightOrWrapPadding(horizontalControls),
+                    .weightOrWrapPadding(horizontalControls || !showSlider),
                 verticalArrangement = Arrangement.spacedBy(if (tightVertical) 8.dp else 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -238,10 +238,10 @@ fun ResistanceControlCard(
                                 if (hasBoundedHeight) {
                                     Modifier.weight(0.58f)
                                 } else {
-                                    Modifier.height(136.dp)
+                                    Modifier.height(if (showSlider) 136.dp else 104.dp)
                                 }
                             ),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (showSlider) 16.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ResistanceStepButton(
@@ -252,7 +252,7 @@ fun ResistanceControlCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .heightIn(min = 96.dp)
+                                .heightIn(min = if (showSlider) 96.dp else 56.dp)
                         )
                         ResistanceStepButton(
                             isIncrease = true,
@@ -262,7 +262,7 @@ fun ResistanceControlCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .heightIn(min = 96.dp)
+                                .heightIn(min = if (showSlider) 96.dp else 56.dp)
                         )
                     }
                 }

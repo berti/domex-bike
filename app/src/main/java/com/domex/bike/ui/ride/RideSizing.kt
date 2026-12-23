@@ -153,18 +153,28 @@ internal fun computeResistanceSizing(
         iconDp = (minOf(buttonW, middleRowH) * 0.48f).coerceIn(minIconDp, 84f)
     } else {
         val gapCount = if (showSlider) 3f else 2f
-        val reservedChromeDp = verticalPaddingTotal + gapCount * gapDp + labelLineHeightDp + sliderBlockDp
+        val effectiveVerticalPadding = if (showSlider) verticalPaddingTotal else 24f
+        val reservedChromeDp = effectiveVerticalPadding + gapCount * gapDp + labelLineHeightDp + sliderBlockDp
         val interiorH = (safeHeight - reservedChromeDp).coerceAtLeast(80f)
         val readoutBandH = interiorH * 0.42f
         val buttonBandH = interiorH * 0.58f
-        val innerW = (safeWidth - 40f).coerceAtLeast(96f)
-        val buttonW = ((innerW - 16f) * 0.5f).coerceAtLeast(48f)
+        val horizontalPaddingTotal = if (showSlider) 40f else 28f
+        val buttonGap = if (showSlider) 16f else 10f
+        val innerW = (safeWidth - horizontalPaddingTotal).coerceAtLeast(96f)
+        val buttonW = ((innerW - buttonGap) * 0.5f).coerceAtLeast(44f)
         val maxByHeightDp = ((readoutBandH - hintHeightDp).coerceAtLeast(24f) / 1.04f) * 0.92f
+        val readoutWidthBudgetDp = if (showSlider) {
+            innerW * 0.85f
+        } else {
+            (innerW - DELTA_BADGE_RESERVE_DP).coerceAtLeast(40f) * 0.88f
+        }
+        val minReadoutDp = if (showSlider) 28f else 24f
+        val minIconDp = if (showSlider) 48f else 28f
         readoutDp = minOf(
-            innerW * 0.85f / RESISTANCE_TWO_DIGIT_EM,
+            readoutWidthBudgetDp / RESISTANCE_TWO_DIGIT_EM,
             maxByHeightDp
-        ).coerceIn(28f, 156f)
-        iconDp = (minOf(buttonW, buttonBandH) * 0.46f).coerceIn(48f, 88f)
+        ).coerceIn(minReadoutDp, 156f)
+        iconDp = (minOf(buttonW, buttonBandH) * 0.46f).coerceIn(minIconDp, 88f)
     }
 
     return ResistanceSizing(

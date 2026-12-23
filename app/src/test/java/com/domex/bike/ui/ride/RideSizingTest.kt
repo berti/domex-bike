@@ -285,6 +285,35 @@ class RideSizingTest {
     }
 
     @Test
+    fun workoutVerticalResistanceSizing_reservesDeltaBadgeWidthOnLandscapeColumn() {
+        val cardWidthDp = 200f
+        val innerW = cardWidthDp - 28f
+
+        listOf(240f, 290f).forEach { cardHeightDp ->
+            listOf(1.0f, 2.0f).forEach { fontScale ->
+                val sizing = computeResistanceSizing(
+                    cardWidthDp = cardWidthDp,
+                    cardHeightDp = cardHeightDp,
+                    horizontalControls = false,
+                    fontScale = fontScale,
+                    showSlider = false
+                )
+                val minReadout = 24f / fontScale
+                val estimatedRowWidth =
+                    sizing.readoutSp * fontScale * 1.28f + DELTA_BADGE_RESERVE_DP
+                assertTrue(
+                    "h=$cardHeightDp fontScale=$fontScale: rowWidth=$estimatedRowWidth > innerW=$innerW",
+                    estimatedRowWidth <= innerW
+                )
+                assertTrue(
+                    "h=$cardHeightDp fontScale=$fontScale: readoutSp=${sizing.readoutSp} < minReadout=$minReadout",
+                    sizing.readoutSp >= minReadout
+                )
+            }
+        }
+    }
+
+    @Test
     fun tinyAndZeroContainers_clampSafelyWithoutNaNOrInversion() {
         listOf(100f to 64f, 0f to 0f).forEach { (w, h) ->
             val stat = computeStatTextSizing(w, h, fontScale = 1f, valueText = "78", unitText = "RPM")

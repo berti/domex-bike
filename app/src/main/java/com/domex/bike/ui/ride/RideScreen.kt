@@ -751,7 +751,8 @@ private fun LandscapePhoneRideLayout(
                                 }
                             }
                         } else {
-                            val minWorkoutInnerHeightDp = 252f
+                            // 3-column landscape workout layout: Resistance | Active Workout | Stats
+                            val minWorkoutInnerHeightDp = 240f
                             val useScrollFallback = maxHeight.value < minWorkoutInnerHeightDp
                             val rowModifier = if (useScrollFallback) {
                                 Modifier
@@ -771,39 +772,33 @@ private fun LandscapePhoneRideLayout(
                             ) {
                                 Row(
                                     modifier = rowModifier,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(
+                                    ResistanceControlCard(
+                                        targetResistance = session.targetResistance,
+                                        reportedResistance = session.telemetry.resistance,
+                                        enabled = controlsEnabled,
+                                        horizontalControls = false,
+                                        showSlider = false,
+                                        plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
+                                        onStepResistance = onStepResistance,
+                                        onSetResistance = onSetResistance,
                                         modifier = Modifier
-                                            .weight(0.58f)
-                                            .fillMaxHeight(),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        ActiveWorkoutCard(
-                                            activeWorkout = activeWorkout,
-                                            onEndClick = onEndWorkoutClick,
-                                            modifier = Modifier
-                                                .weight(0.54f)
-                                                .fillMaxWidth()
-                                        )
-                                        ResistanceControlCard(
-                                            targetResistance = session.targetResistance,
-                                            reportedResistance = session.telemetry.resistance,
-                                            enabled = controlsEnabled,
-                                            horizontalControls = true,
-                                            showSlider = false,
-                                            plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
-                                            onStepResistance = onStepResistance,
-                                            onSetResistance = onSetResistance,
-                                            modifier = Modifier
-                                                .weight(0.46f)
-                                                .fillMaxWidth()
-                                        )
-                                    }
+                                            .weight(0.27f)
+                                            .fillMaxHeight()
+                                    )
+
+                                    ActiveWorkoutCard(
+                                        activeWorkout = activeWorkout,
+                                        onEndClick = onEndWorkoutClick,
+                                        modifier = Modifier
+                                            .weight(0.46f)
+                                            .fillMaxHeight()
+                                    )
 
                                     Column(
                                         modifier = Modifier
-                                            .weight(0.42f)
+                                            .weight(0.27f)
                                             .fillMaxHeight(),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -813,7 +808,7 @@ private fun LandscapePhoneRideLayout(
                                             unitSystem = units,
                                             onCyclePrimaryStat = onCyclePrimaryStat,
                                             cadenceTargetRange = activeWorkout.currentSegment.cadenceRange,
-                                            wideLayout = true,
+                                            wideLayout = false,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxWidth()
