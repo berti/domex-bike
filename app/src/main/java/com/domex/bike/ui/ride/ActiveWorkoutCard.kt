@@ -78,25 +78,31 @@ fun ActiveWorkoutCard(
                     .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                 verticalArrangement = Arrangement.spacedBy(sectionGap)
             ) {
-                // Header: Row 1 = Current segment + time left; Row 2 = Next segment
+                // Header: Row 1 = Current segment + time left inside one pill; Row 2 = Next segment
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    val currentLabel = stringResource(
+                        R.string.workout_current_segment,
+                        workoutPhaseLabel(currentSegment).uppercase(),
+                        activeWorkout.currentEffectiveResistance
+                    )
+                    val countdownText = stringResource(
+                        R.string.workout_countdown_left,
+                        UnitFormatter.formatElapsed(activeWorkout.segmentRemainingSeconds)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = phaseColor.copy(alpha = 0.18f)
                     ) {
-                        val currentLabel = stringResource(
-                            R.string.workout_current_segment,
-                            workoutPhaseLabel(currentSegment).uppercase(),
-                            activeWorkout.currentEffectiveResistance
-                        )
-                        Surface(
-                            modifier = Modifier.weight(1f, fill = false),
-                            shape = RoundedCornerShape(50),
-                            color = phaseColor.copy(alpha = 0.18f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(
+                                horizontal = if (compact) 10.dp else 12.dp,
+                                vertical = if (compact) 3.dp else 4.dp
+                            )
                         ) {
                             Text(
                                 text = currentLabel,
@@ -109,28 +115,30 @@ fun ActiveWorkoutCard(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = if (compact) 9.dp else 11.dp,
-                                    vertical = if (compact) 3.dp else 4.dp
-                                )
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = "·",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = pillTextSize,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = phaseColor.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = countdownText,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = pillTextSize,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-
-                        Text(
-                            text = stringResource(
-                                R.string.workout_countdown_left,
-                                UnitFormatter.formatElapsed(activeWorkout.segmentRemainingSeconds)
-                            ),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = rowTextSize,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(start = 10.dp)
-                        )
                     }
 
                     val nextText = if (nextSegment != null) {
