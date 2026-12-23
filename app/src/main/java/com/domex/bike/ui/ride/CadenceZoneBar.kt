@@ -62,12 +62,12 @@ fun CadenceZoneBar(
     val dotRadius = if (compact) 5.dp else 6.dp
     val haloWidth = 1.5.dp
     val canvasHeight = if (compact) 14.dp else 16.dp
-    val labelSize = if (compact) 11.sp else 12.sp
+    val labelSize = if (compact) 14.sp else 16.sp
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
     ) {
         Canvas(
             modifier = Modifier

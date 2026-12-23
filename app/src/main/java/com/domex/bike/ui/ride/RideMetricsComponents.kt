@@ -136,7 +136,7 @@ fun PrimaryStatCard(
                 maxWidth.value
             }
             val effectiveCardHeightDp = if (showZoneBar && !wideLayout) {
-                val reserveDp = if (compactZone) 34f else 42f
+                val reserveDp = (if (compactZone) 40f else 48f) * fontScale.coerceIn(1f, 1.4f)
                 (maxHeight.value - reserveDp).coerceAtLeast(48f)
             } else {
                 maxHeight.value
@@ -313,15 +313,19 @@ fun TimeStatCard(
 
     val cardContent: @Composable () -> Unit = {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val fontScale = LocalDensity.current.fontScale
+            val compactTime = maxHeight < 155.dp
+            val subtitleSizeSp = if (compactTime) 14f else 16f
             val effectiveHeightDp = if (subtitleText != null) {
-                (maxHeight.value - 20f).coerceAtLeast(48f)
+                val reserveDp = (if (compactTime) 24f else 28f) * fontScale.coerceIn(1f, 1.4f)
+                (maxHeight.value - reserveDp).coerceAtLeast(48f)
             } else {
                 maxHeight.value
             }
             val sizing = computeStatTextSizing(
                 cardWidthDp = maxWidth.value,
                 cardHeightDp = effectiveHeightDp,
-                fontScale = LocalDensity.current.fontScale,
+                fontScale = fontScale,
                 valueText = formatted,
                 unitText = null,
                 emphasized = true
@@ -384,10 +388,13 @@ fun TimeStatCard(
                 if (subtitleText != null) {
                     Text(
                         text = subtitleText,
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = subtitleSizeSp.sp,
+                            lineHeight = (subtitleSizeSp * 1.2f).sp,
+                            fontWeight = FontWeight.Medium,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

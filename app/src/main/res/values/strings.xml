@@ -148,6 +148,7 @@
     <string name="workout_time_left_label">Workout Left</string>
     <string name="workout_ride_total_label">Ride Total</string>
     <string name="workout_countdown_left">%1$s left</string>
+    <string name="workout_current_segment">%1$s · %2$d</string>
     <string name="workout_next_segment">Next: %1$s · %2$d</string>
     <string name="workout_final_segment">Final segment</string>
     <string name="action_end_workout_short">End</string>
