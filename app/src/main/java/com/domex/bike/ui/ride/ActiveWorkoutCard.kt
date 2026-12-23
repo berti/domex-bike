@@ -1,7 +1,9 @@
 package com.domex.bike.ui.ride
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,29 +129,36 @@ fun ActiveWorkoutCard(
                         )
                     }
 
-                    Surface(
-                        onClick = onEndClick,
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    Box(
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .heightIn(min = if (compact) 30.dp else 34.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Button, onClick = onEndClick),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = stringResource(R.string.action_end_workout_short),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = if (compact) 12.sp else 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(
-                                horizontal = if (compact) 10.dp else 14.dp,
-                                vertical = if (compact) 5.dp else 7.dp
-                            )
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.heightIn(min = if (compact) 28.dp else 32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = stringResource(R.string.action_end_workout_short),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = if (compact) 12.sp else 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(
+                                        horizontal = if (compact) 10.dp else 14.dp,
+                                        vertical = if (compact) 4.dp else 6.dp
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
 

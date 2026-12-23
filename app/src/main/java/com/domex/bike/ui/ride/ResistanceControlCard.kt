@@ -123,8 +123,8 @@ fun ResistanceControlCard(
             )
             val buttonWeight = if (showSlider) 0.31f else 0.27f
             val centerWeight = if (showSlider) 0.38f else 0.46f
-            val readoutFontSizeSp = if (activeDelta != null && horizontalControls) {
-                sizing.readoutSp * 0.72f
+            val readoutFontSizeSp = if (!showSlider && horizontalControls) {
+                sizing.readoutSp * 0.78f
             } else {
                 sizing.readoutSp
             }
