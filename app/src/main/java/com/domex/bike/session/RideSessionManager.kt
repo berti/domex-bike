@@ -10,12 +10,19 @@ import com.domex.bike.prefs.AutoDisconnectTimeout
 import com.domex.bike.protocol.ConsoleButton
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.protocol.DomyosTelemetry
+import com.domex.bike.workout.ActiveWorkoutState
+import com.domex.bike.workout.WorkoutCueEvent
+import com.domex.bike.workout.WorkoutEngine
+import com.domex.bike.workout.WorkoutPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
@@ -39,6 +46,9 @@ class RideSessionManager(
     private val _state = MutableStateFlow(RideSessionState())
     val state: StateFlow<RideSessionState> = _state.asStateFlow()
 
+    private val _workoutCueEvents = MutableSharedFlow<WorkoutCueEvent>(extraBufferCapacity = 16)
+    val workoutCueEvents: SharedFlow<WorkoutCueEvent> = _workoutCueEvents.asSharedFlow()
+
     private val stateLock = Any()
 
     private var activeClient: BikeClient? = null
@@ -60,6 +70,10 @@ class RideSessionManager(
     private var zeroCadenceSeconds: Int = 0
     private var manualPauseBeforeReconnect: Boolean = false
     private var lastManualResistanceChangeMillis: Long? = null
+    private var workoutEngine: WorkoutEngine? = null
+    private var workoutResistanceSettled: Boolean = true
+    private var workoutResistanceRetryCount: Int = 0
+    private var lastWorkoutCommandMillis: Long? = null
 
     init {
         scope.launch {
@@ -126,24 +140,131 @@ class RideSessionManager(
         client?.disconnect()
     }
 
-    fun stepResistance(delta: Int) {
-        val clamped: Int
+    fun startWorkout(plan: WorkoutPlan) {
+        val client: BikeClient?
+        val segment0Resistance: Int
+        synchronized(stateLock) {
+            val current = _state.value
+            if (current.connectionState !is ConnectionState.Connected) return
+            val engine = WorkoutEngine(plan)
+            if (current.telemetry != DEFAULT_TELEMETRY) {
+                engine.onTelemetrySample(current.telemetry)
+            }
+            val activeState = engine.currentState
+            segment0Resistance = activeState.currentEffectiveResistance
+            workoutEngine = engine
+            workoutResistanceSettled = current.telemetry != DEFAULT_TELEMETRY &&
+                current.telemetry.resistance == segment0Resistance
+            workoutResistanceRetryCount = 0
+            lastWorkoutCommandMillis = clockMillis()
+            lastManualResistanceChangeMillis = null
+            _source.value = ResistanceSource.Workout(plan.presetId)
+            _state.update {
+                it.copy(
+                    activeWorkout = activeState,
+                    completedWorkoutSummary = null,
+                    targetResistance = segment0Resistance
+                )
+            }
+            if (current.timerStatus != TimerStatus.RUNNING) {
+                resetInactivityTimerLocked()
+            }
+            client = activeClient
+        }
+        client?.requestResistance(segment0Resistance)
+    }
+
+    fun endWorkout() {
         val client: BikeClient?
         synchronized(stateLock) {
-            clamped = (_state.value.targetResistance + delta)
-                .coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
-            client = applyTargetResistanceLocked(clamped)
+            val engine = workoutEngine ?: return
+            val summary = engine.finishEarly()
+            clearWorkoutFieldsLocked()
+            lastManualResistanceChangeMillis = clockMillis()
+            val current = _state.value
+            _state.update {
+                it.copy(
+                    activeWorkout = null,
+                    completedWorkoutSummary = summary,
+                    targetResistance = DomyosProtocol.MIN_RESISTANCE
+                )
+            }
+            if (current.connectionState is ConnectionState.Connected &&
+                current.timerStatus != TimerStatus.RUNNING
+            ) {
+                resetInactivityTimerLocked()
+            }
+            client = activeClient
         }
-        client?.requestResistance(clamped)
+        client?.requestResistance(DomyosProtocol.MIN_RESISTANCE)
+    }
+
+    fun dismissWorkoutSummary() {
+        synchronized(stateLock) {
+            _state.update { it.copy(completedWorkoutSummary = null) }
+        }
+    }
+
+    fun stepResistance(delta: Int) {
+        val target: Int
+        val client: BikeClient?
+        synchronized(stateLock) {
+            val engine = workoutEngine
+            if (engine != null) {
+                val (desired, active) = applyWorkoutResistanceStepLocked(engine, delta)
+                target = desired
+                client = active
+            } else {
+                target = (_state.value.targetResistance + delta)
+                    .coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+                client = applyTargetResistanceLocked(target)
+            }
+        }
+        client?.requestResistance(target)
     }
 
     fun setResistance(level: Int) {
         val clamped = level.coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+        val target: Int
         val client: BikeClient?
         synchronized(stateLock) {
-            client = applyTargetResistanceLocked(clamped)
+            val engine = workoutEngine
+            if (engine != null) {
+                val delta = clamped - engine.currentState.currentEffectiveResistance
+                val (desired, active) = applyWorkoutResistanceStepLocked(engine, delta)
+                target = desired
+                client = active
+            } else {
+                target = clamped
+                client = applyTargetResistanceLocked(clamped)
+            }
         }
-        client?.requestResistance(clamped)
+        client?.requestResistance(target)
+    }
+
+    private fun applyWorkoutResistanceStepLocked(
+        engine: WorkoutEngine,
+        delta: Int
+    ): Pair<Int, BikeClient?> {
+        val updatedWorkout = engine.stepResistance(delta)
+        val desired = updatedWorkout.currentEffectiveResistance
+        val current = _state.value
+        workoutResistanceSettled = current.telemetry != DEFAULT_TELEMETRY &&
+            current.telemetry.resistance == desired
+        workoutResistanceRetryCount = 0
+        lastWorkoutCommandMillis = clockMillis()
+        _state.update {
+            it.copy(
+                targetResistance = desired,
+                activeWorkout = updatedWorkout
+            )
+        }
+        if (current.connectionState is ConnectionState.Connected &&
+            current.timerStatus != TimerStatus.RUNNING
+        ) {
+            resetInactivityTimerLocked()
+        }
+        return desired to activeClient
     }
 
     private fun applyTargetResistanceLocked(clamped: Int): BikeClient? {
@@ -209,7 +330,19 @@ class RideSessionManager(
     }
 
     fun resetSession() {
-        resetSessionTracking(clearTelemetry = false, resetResistance = false)
+        val client: BikeClient?
+        val resistanceToSend: Int?
+        synchronized(stateLock) {
+            resistanceToSend = resetSessionTrackingLocked(
+                clearTelemetry = false,
+                resetResistance = false,
+                connectionState = _state.value.connectionState
+            )
+            client = if (resistanceToSend != null) activeClient else null
+        }
+        if (resistanceToSend != null) {
+            client?.requestResistance(resistanceToSend)
+        }
     }
 
     fun dismissDisconnectNotice() {
@@ -286,6 +419,7 @@ class RideSessionManager(
     )
 
     private fun onConnectionStateChanged(client: BikeClient, nextState: ConnectionState) {
+        var resistanceToReapply: Int? = null
         synchronized(stateLock) {
             if (activeClient !== client) return
             val prevState = _state.value.connectionState
@@ -306,11 +440,23 @@ class RideSessionManager(
                         _state.value.timerStatus
                     }
                     manualPauseBeforeReconnect = false
+                    val engine = workoutEngine
+                    val workoutTarget = if (wasReconnecting && engine != null) {
+                        workoutResistanceSettled = false
+                        workoutResistanceRetryCount = 0
+                        lastWorkoutCommandMillis = clockMillis()
+                        engine.currentState.currentEffectiveResistance.also {
+                            resistanceToReapply = it
+                        }
+                    } else {
+                        null
+                    }
                     _state.update {
                         it.copy(
                             connectionState = nextState,
                             timerStatus = nextTimerStatus,
-                            disconnectNotice = null
+                            disconnectNotice = null,
+                            targetResistance = workoutTarget ?: it.targetResistance
                         )
                     }
                     if (nextTimerStatus == TimerStatus.RUNNING) {
@@ -356,7 +502,9 @@ class RideSessionManager(
                             elapsedSeconds = 0,
                             sessionDistanceKm = 0.0,
                             sessionCalories = 0,
-                            timerStatus = TimerStatus.IDLE
+                            timerStatus = TimerStatus.IDLE,
+                            activeWorkout = null,
+                            completedWorkoutSummary = null
                         )
                     }
                 }
@@ -374,7 +522,9 @@ class RideSessionManager(
                             sessionDistanceKm = 0.0,
                             sessionCalories = 0,
                             timerStatus = TimerStatus.IDLE,
-                            disconnectNotice = null
+                            disconnectNotice = null,
+                            activeWorkout = null,
+                            completedWorkoutSummary = null
                         )
                     }
                 }
@@ -391,10 +541,14 @@ class RideSessionManager(
                 }
             }
         }
+        if (resistanceToReapply != null) {
+            client.requestResistance(resistanceToReapply)
+        }
     }
 
     private fun onTelemetry(client: BikeClient, sample: DomyosTelemetry) {
         var clientToDisconnect: BikeClient? = null
+        var resistanceCommandToSend: Int? = null
         synchronized(stateLock) {
             if (activeClient !== client) return
             val current = _state.value
@@ -449,13 +603,52 @@ class RideSessionManager(
                 }
             }
 
-            val lastManualChange = lastManualResistanceChangeMillis
-            val elapsedSinceManualChange = if (lastManualChange != null) clockMillis() - lastManualChange else -1L
-            val inOptimisticWindow = elapsedSinceManualChange in 0L until OPTIMISTIC_RESISTANCE_WINDOW_MS
-            val nextTargetResistance = if (inOptimisticWindow) {
-                current.targetResistance
+            val engine = workoutEngine
+            val nextTargetResistance: Int
+            var nextActiveWorkout: ActiveWorkoutState? = current.activeWorkout
+            var consoleResistanceChangedWhileInactive = false
+
+            if (engine != null) {
+                engine.onTelemetrySample(sample)
+                val now = clockMillis()
+                val currentTarget = current.targetResistance
+                val lastCommand = lastWorkoutCommandMillis
+                val elapsedSinceCommand = if (lastCommand != null) now - lastCommand else OPTIMISTIC_RESISTANCE_WINDOW_MS
+                val inOptimisticWindow = elapsedSinceCommand in 0L until OPTIMISTIC_RESISTANCE_WINDOW_MS
+
+                if (!workoutResistanceSettled) {
+                    if (sample.resistance == currentTarget) {
+                        workoutResistanceSettled = true
+                        workoutResistanceRetryCount = 0
+                    } else if (elapsedSinceCommand >= OPTIMISTIC_RESISTANCE_WINDOW_MS &&
+                        workoutResistanceRetryCount < MAX_WORKOUT_RESISTANCE_RETRIES
+                    ) {
+                        workoutResistanceRetryCount += 1
+                        lastWorkoutCommandMillis = now
+                        resistanceCommandToSend = currentTarget
+                    }
+                    nextTargetResistance = currentTarget
+                } else {
+                    val clampedSampleResistance = sample.resistance
+                        .coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+                    if (!inOptimisticWindow && clampedSampleResistance != currentTarget) {
+                        val updatedWorkout = engine.stepResistance(clampedSampleResistance - currentTarget)
+                        nextActiveWorkout = updatedWorkout
+                        nextTargetResistance = updatedWorkout.currentEffectiveResistance
+                        consoleResistanceChangedWhileInactive = nextTimerStatus != TimerStatus.RUNNING
+                    } else {
+                        nextTargetResistance = currentTarget
+                    }
+                }
             } else {
-                sample.resistance.coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+                val lastManualChange = lastManualResistanceChangeMillis
+                val elapsedSinceManualChange = if (lastManualChange != null) clockMillis() - lastManualChange else -1L
+                val inOptimisticWindow = elapsedSinceManualChange in 0L until OPTIMISTIC_RESISTANCE_WINDOW_MS
+                nextTargetResistance = if (inOptimisticWindow) {
+                    current.targetResistance
+                } else {
+                    sample.resistance.coerceIn(DomyosProtocol.MIN_RESISTANCE, DomyosProtocol.MAX_RESISTANCE)
+                }
             }
 
             _state.update {
@@ -464,7 +657,8 @@ class RideSessionManager(
                     targetResistance = nextTargetResistance,
                     sessionDistanceKm = accumulatedDistanceKm,
                     sessionCalories = accumulatedCalories,
-                    timerStatus = nextTimerStatus
+                    timerStatus = nextTimerStatus,
+                    activeWorkout = nextActiveWorkout
                 )
             }
 
@@ -476,11 +670,15 @@ class RideSessionManager(
 
             when {
                 nextTimerStatus == TimerStatus.RUNNING -> stopInactivityTimerLocked()
-                current.timerStatus == TimerStatus.RUNNING -> resetInactivityTimerLocked()
+                current.timerStatus == TimerStatus.RUNNING || consoleResistanceChangedWhileInactive ->
+                    resetInactivityTimerLocked()
                 else -> ensureInactivityTimerRunningLocked()
             }
         }
         clientToDisconnect?.disconnect()
+        if (resistanceCommandToSend != null) {
+            client.requestResistance(resistanceCommandToSend)
+        }
     }
 
     private fun updateDistanceLocked(currentKm: Double) {
@@ -520,6 +718,9 @@ class RideSessionManager(
         timerJob = scope.launch {
             while (isActive) {
                 delay(TIMER_TICK_MS)
+                var resistanceCommandToSend: Int? = null
+                var clientForCommand: BikeClient? = null
+                var cueEventsToEmit: List<WorkoutCueEvent> = emptyList()
                 synchronized(stateLock) {
                     if (!isActive) return@launch
                     val current = _state.value
@@ -539,7 +740,49 @@ class RideSessionManager(
                     } else {
                         zeroCadenceSeconds = 0
                     }
-                    _state.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+
+                    val engine = workoutEngine
+                    if (engine != null) {
+                        val tickResult = engine.tick(current.telemetry)
+                        cueEventsToEmit = tickResult.cueEvents
+                        val completedSummary = tickResult.completedSummary
+                        if (completedSummary != null) {
+                            clearWorkoutFieldsLocked()
+                            lastManualResistanceChangeMillis = clockMillis()
+                            resistanceCommandToSend = DomyosProtocol.MIN_RESISTANCE
+                            clientForCommand = activeClient
+                            _state.update {
+                                it.copy(
+                                    elapsedSeconds = it.elapsedSeconds + 1,
+                                    activeWorkout = null,
+                                    completedWorkoutSummary = completedSummary,
+                                    targetResistance = DomyosProtocol.MIN_RESISTANCE
+                                )
+                            }
+                        } else {
+                            val nextTarget = tickResult.targetResistanceChangedTo
+                            if (nextTarget != null) {
+                                workoutResistanceSettled = false
+                                workoutResistanceRetryCount = 0
+                                lastWorkoutCommandMillis = clockMillis()
+                                resistanceCommandToSend = nextTarget
+                                clientForCommand = activeClient
+                            }
+                            _state.update {
+                                it.copy(
+                                    elapsedSeconds = it.elapsedSeconds + 1,
+                                    activeWorkout = tickResult.activeState,
+                                    targetResistance = nextTarget ?: it.targetResistance
+                                )
+                            }
+                        }
+                    } else {
+                        _state.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+                    }
+                }
+                cueEventsToEmit.forEach { _workoutCueEvents.tryEmit(it) }
+                if (resistanceCommandToSend != null) {
+                    clientForCommand?.requestResistance(resistanceCommandToSend)
                 }
             }
         }
@@ -656,19 +899,51 @@ class RideSessionManager(
         resetResistance: Boolean,
         connectionState: ConnectionState,
         disconnectNotice: DisconnectNotice? = null
-    ) {
+    ): Int? {
         stopTimerLocked()
         clearSessionFieldsLocked(resetResistance)
+        val current = _state.value
+        val restartedWorkout: ActiveWorkoutState?
+        val workoutResistanceToSend: Int?
+        if (!resetResistance) {
+            val engine = workoutEngine
+            if (engine != null) {
+                val restarted = engine.restart()
+                if (connectionState is ConnectionState.Connected && current.telemetry != DEFAULT_TELEMETRY) {
+                    engine.onTelemetrySample(current.telemetry)
+                }
+                val segment0Resistance = restarted.currentEffectiveResistance
+                workoutResistanceSettled = connectionState is ConnectionState.Connected &&
+                    current.telemetry != DEFAULT_TELEMETRY &&
+                    current.telemetry.resistance == segment0Resistance
+                workoutResistanceRetryCount = 0
+                lastWorkoutCommandMillis = clockMillis()
+                restartedWorkout = restarted
+                workoutResistanceToSend = segment0Resistance
+            } else {
+                restartedWorkout = null
+                workoutResistanceToSend = null
+            }
+        } else {
+            restartedWorkout = null
+            workoutResistanceToSend = null
+        }
         _state.update {
             it.copy(
                 connectionState = connectionState,
                 telemetry = if (clearTelemetry) DomyosTelemetry() else it.telemetry,
-                targetResistance = if (resetResistance) DomyosProtocol.MIN_RESISTANCE else it.targetResistance,
+                targetResistance = when {
+                    resetResistance -> DomyosProtocol.MIN_RESISTANCE
+                    workoutResistanceToSend != null -> workoutResistanceToSend
+                    else -> it.targetResistance
+                },
                 elapsedSeconds = 0,
                 sessionDistanceKm = 0.0,
                 sessionCalories = 0,
                 timerStatus = TimerStatus.IDLE,
-                disconnectNotice = disconnectNotice
+                disconnectNotice = disconnectNotice,
+                activeWorkout = if (resetResistance) null else restartedWorkout,
+                completedWorkoutSummary = if (resetResistance || restartedWorkout != null) null else it.completedWorkoutSummary
             )
         }
         if (connectionState is ConnectionState.Connected) {
@@ -676,6 +951,7 @@ class RideSessionManager(
         } else {
             stopInactivityTimerLocked()
         }
+        return workoutResistanceToSend
     }
 
     private fun clearSessionFieldsLocked(resetResistance: Boolean) {
@@ -688,7 +964,16 @@ class RideSessionManager(
         manualPauseBeforeReconnect = false
         if (resetResistance) {
             lastManualResistanceChangeMillis = null
+            clearWorkoutFieldsLocked()
         }
+    }
+
+    private fun clearWorkoutFieldsLocked() {
+        workoutEngine = null
+        workoutResistanceSettled = true
+        workoutResistanceRetryCount = 0
+        lastWorkoutCommandMillis = null
+        _source.value = ResistanceSource.Manual
     }
 
     private fun activeClientSnapshot(): BikeClient? = synchronized(stateLock) { activeClient }
@@ -707,6 +992,7 @@ class RideSessionManager(
     companion object {
         const val AUTO_PAUSE_SECONDS = 5
         const val OPTIMISTIC_RESISTANCE_WINDOW_MS = 1_500L
+        const val MAX_WORKOUT_RESISTANCE_RETRIES = 2
         private const val TIMER_TICK_MS = 1_000L
         private val DEFAULT_TELEMETRY = DomyosTelemetry()
     }

@@ -5,6 +5,8 @@ import com.domex.bike.ble.ConnectionState
 import com.domex.bike.ble.ScannedBike
 import com.domex.bike.protocol.DomyosProtocol
 import com.domex.bike.protocol.DomyosTelemetry
+import com.domex.bike.workout.ActiveWorkoutState
+import com.domex.bike.workout.WorkoutSummary
 
 enum class TimerStatus {
     IDLE,
@@ -28,5 +30,7 @@ data class RideSessionState(
     val sessionCalories: Int = 0,
     val timerStatus: TimerStatus = TimerStatus.IDLE,
     val disconnectNotice: DisconnectNotice? = null,
+    val activeWorkout: ActiveWorkoutState? = null,
+    val completedWorkoutSummary: WorkoutSummary? = null,
     val debugLogs: List<String> = emptyList()
 )
