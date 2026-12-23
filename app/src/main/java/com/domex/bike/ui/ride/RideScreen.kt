@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +45,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,10 +80,38 @@ fun RideScreen(
     onTogglePause: () -> Unit,
     onResetSession: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWorkoutPicker: () -> Unit,
+    onEndWorkout: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
+    val activeWorkout = session.activeWorkout
+    var showEndWorkoutDialog by rememberSaveable { mutableStateOf(false) }
+    var showWorkoutRemaining by rememberSaveable { mutableStateOf(true) }
+    val activeWorkoutKey = activeWorkout?.let {
+        "${it.plan.presetId}:${it.plan.durationOption.id}:${it.plan.difficulty}"
+    }
+    LaunchedEffect(activeWorkoutKey) {
+        showWorkoutRemaining = true
+        if (activeWorkoutKey == null) {
+            showEndWorkoutDialog = false
+        }
+    }
+    val onEndWorkoutClick = {
+        val currentWorkout = session.activeWorkout
+        if (currentWorkout != null) {
+            if (currentWorkout.workoutElapsedSeconds > 0) {
+                showEndWorkoutDialog = true
+            } else {
+                onEndWorkout()
+            }
+        }
+    }
+    val onToggleTimeMode = {
+        showWorkoutRemaining = !showWorkoutRemaining
+    }
+
     val connectionState = session.connectionState
     val isReconnecting = connectionState is ConnectionState.Reconnecting
     val controlsEnabled = connectionState is ConnectionState.Connected
@@ -118,6 +150,27 @@ fun RideScreen(
                     }
                 },
                 actions = {
+                    if (layoutMode == RideLayoutMode.PORTRAIT_PHONE) {
+                        IconButton(onClick = onOpenWorkoutPicker) {
+                            Icon(
+                                imageVector = Icons.Rounded.FitnessCenter,
+                                contentDescription = stringResource(R.string.action_workouts)
+                            )
+                        }
+                    } else {
+                        TextButton(onClick = onOpenWorkoutPicker) {
+                            Icon(
+                                imageVector = Icons.Rounded.FitnessCenter,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_workouts),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
@@ -172,6 +225,9 @@ fun RideScreen(
                     ridePage = ridePage,
                     onRidePageChange = onRidePageChange,
                     controlsEnabled = controlsEnabled,
+                    showWorkoutRemaining = showWorkoutRemaining,
+                    onToggleTimeMode = onToggleTimeMode,
+                    onEndWorkoutClick = onEndWorkoutClick,
                     onStepResistance = onStepResistance,
                     onSetResistance = onSetResistance,
                     onCyclePrimaryStat = onCyclePrimaryStat,
@@ -188,6 +244,9 @@ fun RideScreen(
                     ridePage = ridePage,
                     onRidePageChange = onRidePageChange,
                     controlsEnabled = controlsEnabled,
+                    showWorkoutRemaining = showWorkoutRemaining,
+                    onToggleTimeMode = onToggleTimeMode,
+                    onEndWorkoutClick = onEndWorkoutClick,
                     onStepResistance = onStepResistance,
                     onSetResistance = onSetResistance,
                     onCyclePrimaryStat = onCyclePrimaryStat,
@@ -202,6 +261,9 @@ fun RideScreen(
                 RideLayoutMode.TABLET -> TabletRideLayout(
                     uiState = uiState,
                     controlsEnabled = controlsEnabled,
+                    showWorkoutRemaining = showWorkoutRemaining,
+                    onToggleTimeMode = onToggleTimeMode,
+                    onEndWorkoutClick = onEndWorkoutClick,
                     onStepResistance = onStepResistance,
                     onSetResistance = onSetResistance,
                     onCyclePrimaryStat = onCyclePrimaryStat,
@@ -218,12 +280,25 @@ fun RideScreen(
 
     if (showResetDialog) {
         ResetSessionDialog(
+            isWorkoutActive = activeWorkout != null,
             onConfirm = {
                 onShowResetDialogChange(false)
                 onResetSession()
             },
             onDismiss = {
                 onShowResetDialogChange(false)
+            }
+        )
+    }
+
+    if (showEndWorkoutDialog && activeWorkout != null) {
+        EndWorkoutDialog(
+            onConfirm = {
+                showEndWorkoutDialog = false
+                onEndWorkout()
+            },
+            onDismiss = {
+                showEndWorkoutDialog = false
             }
         )
     }
@@ -333,6 +408,9 @@ private fun PortraitPhoneRideLayout(
     ridePage: Int,
     onRidePageChange: (Int) -> Unit,
     controlsEnabled: Boolean,
+    showWorkoutRemaining: Boolean,
+    onToggleTimeMode: () -> Unit,
+    onEndWorkoutClick: () -> Unit,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
@@ -342,6 +420,7 @@ private fun PortraitPhoneRideLayout(
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
+    val activeWorkout = session.activeWorkout
     val units = uiState.preferences.unitSystem
     val pagerState = rememberPagerState(
         initialPage = ridePage.coerceIn(0, 1),
@@ -373,64 +452,146 @@ private fun PortraitPhoneRideLayout(
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        val useScrollFallback = maxHeight < 500.dp
-                        val contentModifier = if (useScrollFallback) {
-                            Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                        } else {
-                            Modifier.fillMaxSize()
-                        }
-                        Column(
-                            modifier = contentModifier,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier
+                        if (activeWorkout == null) {
+                            val useScrollFallback = maxHeight < 500.dp
+                            val contentModifier = if (useScrollFallback) {
+                                Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (useScrollFallback) {
-                                            Modifier.height(132.dp)
-                                        } else {
-                                            Modifier.weight(0.28f)
-                                        }
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                            Column(
+                                modifier = contentModifier,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PrimaryStatCard(
-                                    primaryStat = uiState.preferences.primaryStat,
-                                    session = session,
-                                    unitSystem = units,
-                                    onCyclePrimaryStat = onCyclePrimaryStat,
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                )
-                                TimeStatCard(
-                                    elapsedSeconds = session.elapsedSeconds,
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (useScrollFallback) {
+                                                Modifier.height(132.dp)
+                                            } else {
+                                                Modifier.weight(0.28f)
+                                            }
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    PrimaryStatCard(
+                                        primaryStat = uiState.effectivePrimaryStat,
+                                        session = session,
+                                        unitSystem = units,
+                                        onCyclePrimaryStat = onCyclePrimaryStat,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                    TimeStatCard(
+                                        elapsedSeconds = session.elapsedSeconds,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
+
+                                ResistanceControlCard(
+                                    targetResistance = session.targetResistance,
+                                    reportedResistance = session.telemetry.resistance,
+                                    enabled = controlsEnabled,
+                                    horizontalControls = false,
+                                    onStepResistance = onStepResistance,
+                                    onSetResistance = onSetResistance,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (useScrollFallback) {
+                                                Modifier.height(360.dp)
+                                            } else {
+                                                Modifier.weight(0.72f)
+                                            }
+                                        )
                                 )
                             }
-
-                            ResistanceControlCard(
-                                targetResistance = session.targetResistance,
-                                reportedResistance = session.telemetry.resistance,
-                                enabled = controlsEnabled,
-                                horizontalControls = false,
-                                onStepResistance = onStepResistance,
-                                onSetResistance = onSetResistance,
-                                modifier = Modifier
+                        } else {
+                            val useScrollFallback = maxHeight < 520.dp
+                            val contentModifier = if (useScrollFallback) {
+                                Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (useScrollFallback) {
-                                            Modifier.height(360.dp)
-                                        } else {
-                                            Modifier.weight(0.72f)
-                                        }
+                                    .verticalScroll(rememberScrollState())
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                            Column(
+                                modifier = contentModifier,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (useScrollFallback) {
+                                                Modifier.height(148.dp)
+                                            } else {
+                                                Modifier.weight(0.26f)
+                                            }
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    PrimaryStatCard(
+                                        primaryStat = uiState.effectivePrimaryStat,
+                                        session = session,
+                                        unitSystem = units,
+                                        onCyclePrimaryStat = onCyclePrimaryStat,
+                                        cadenceTargetRange = activeWorkout.currentSegment.cadenceRange,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
                                     )
-                            )
+                                    TimeStatCard(
+                                        elapsedSeconds = session.elapsedSeconds,
+                                        workoutRemainingSeconds = activeWorkout.workoutRemainingSeconds,
+                                        showWorkoutRemaining = showWorkoutRemaining,
+                                        onToggleTimeMode = onToggleTimeMode,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
+
+                                ActiveWorkoutCard(
+                                    activeWorkout = activeWorkout,
+                                    onEndClick = onEndWorkoutClick,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (useScrollFallback) {
+                                                Modifier.height(200.dp)
+                                            } else {
+                                                Modifier.weight(0.42f)
+                                            }
+                                        )
+                                )
+
+                                ResistanceControlCard(
+                                    targetResistance = session.targetResistance,
+                                    reportedResistance = session.telemetry.resistance,
+                                    enabled = controlsEnabled,
+                                    horizontalControls = true,
+                                    showSlider = false,
+                                    plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
+                                    onStepResistance = onStepResistance,
+                                    onSetResistance = onSetResistance,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (useScrollFallback) {
+                                                Modifier.height(156.dp)
+                                            } else {
+                                                Modifier.weight(0.32f)
+                                            }
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -487,6 +648,9 @@ private fun LandscapePhoneRideLayout(
     ridePage: Int,
     onRidePageChange: (Int) -> Unit,
     controlsEnabled: Boolean,
+    showWorkoutRemaining: Boolean,
+    onToggleTimeMode: () -> Unit,
+    onEndWorkoutClick: () -> Unit,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
@@ -496,6 +660,7 @@ private fun LandscapePhoneRideLayout(
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
+    val activeWorkout = session.activeWorkout
     val units = uiState.preferences.unitSystem
     val pagerState = rememberPagerState(
         initialPage = ridePage.coerceIn(0, 1),
@@ -527,60 +692,142 @@ private fun LandscapePhoneRideLayout(
                             .fillMaxSize()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
-                        val useScrollFallback = shouldScrollLandscapePhone(maxHeight.value)
-                        val rowModifier = if (useScrollFallback) {
-                            Modifier
-                                .fillMaxWidth()
-                                .height(LANDSCAPE_PHONE_MIN_INNER_HEIGHT_DP.dp)
-                        } else {
-                            Modifier.fillMaxSize()
-                        }
-                        Box(
-                            modifier = if (useScrollFallback) {
+                        if (activeWorkout == null) {
+                            val useScrollFallback = shouldScrollLandscapePhone(maxHeight.value)
+                            val rowModifier = if (useScrollFallback) {
                                 Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
+                                    .fillMaxWidth()
+                                    .height(LANDSCAPE_PHONE_MIN_INNER_HEIGHT_DP.dp)
                             } else {
                                 Modifier.fillMaxSize()
                             }
-                        ) {
-                            Row(
-                                modifier = rowModifier,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Box(
+                                modifier = if (useScrollFallback) {
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
                             ) {
-                                ResistanceControlCard(
-                                    targetResistance = session.targetResistance,
-                                    reportedResistance = session.telemetry.resistance,
-                                    enabled = controlsEnabled,
-                                    horizontalControls = true,
-                                    onStepResistance = onStepResistance,
-                                    onSetResistance = onSetResistance,
-                                    modifier = Modifier
-                                        .weight(0.58f)
-                                        .fillMaxHeight()
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(0.42f)
-                                        .fillMaxHeight(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                Row(
+                                    modifier = rowModifier,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    PrimaryStatCard(
-                                        primaryStat = uiState.preferences.primaryStat,
-                                        session = session,
-                                        unitSystem = units,
-                                        onCyclePrimaryStat = onCyclePrimaryStat,
+                                    ResistanceControlCard(
+                                        targetResistance = session.targetResistance,
+                                        reportedResistance = session.telemetry.resistance,
+                                        enabled = controlsEnabled,
+                                        horizontalControls = true,
+                                        onStepResistance = onStepResistance,
+                                        onSetResistance = onSetResistance,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
+                                            .weight(0.58f)
+                                            .fillMaxHeight()
                                     )
-                                    TimeStatCard(
-                                        elapsedSeconds = session.elapsedSeconds,
+
+                                    Column(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                    )
+                                            .weight(0.42f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        PrimaryStatCard(
+                                            primaryStat = uiState.effectivePrimaryStat,
+                                            session = session,
+                                            unitSystem = units,
+                                            onCyclePrimaryStat = onCyclePrimaryStat,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        )
+                                        TimeStatCard(
+                                            elapsedSeconds = session.elapsedSeconds,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            val minWorkoutInnerHeightDp = 252f
+                            val useScrollFallback = maxHeight.value < minWorkoutInnerHeightDp
+                            val rowModifier = if (useScrollFallback) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(minWorkoutInnerHeightDp.dp)
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                            Box(
+                                modifier = if (useScrollFallback) {
+                                    Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
+                            ) {
+                                Row(
+                                    modifier = rowModifier,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(0.58f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ActiveWorkoutCard(
+                                            activeWorkout = activeWorkout,
+                                            onEndClick = onEndWorkoutClick,
+                                            modifier = Modifier
+                                                .weight(0.54f)
+                                                .fillMaxWidth()
+                                        )
+                                        ResistanceControlCard(
+                                            targetResistance = session.targetResistance,
+                                            reportedResistance = session.telemetry.resistance,
+                                            enabled = controlsEnabled,
+                                            horizontalControls = true,
+                                            showSlider = false,
+                                            plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
+                                            onStepResistance = onStepResistance,
+                                            onSetResistance = onSetResistance,
+                                            modifier = Modifier
+                                                .weight(0.46f)
+                                                .fillMaxWidth()
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(0.42f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        PrimaryStatCard(
+                                            primaryStat = uiState.effectivePrimaryStat,
+                                            session = session,
+                                            unitSystem = units,
+                                            onCyclePrimaryStat = onCyclePrimaryStat,
+                                            cadenceTargetRange = activeWorkout.currentSegment.cadenceRange,
+                                            wideLayout = true,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        )
+                                        TimeStatCard(
+                                            elapsedSeconds = session.elapsedSeconds,
+                                            workoutRemainingSeconds = activeWorkout.workoutRemainingSeconds,
+                                            showWorkoutRemaining = showWorkoutRemaining,
+                                            onToggleTimeMode = onToggleTimeMode,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -646,6 +893,9 @@ private fun LandscapePhoneRideLayout(
 private fun TabletRideLayout(
     uiState: MainUiState,
     controlsEnabled: Boolean,
+    showWorkoutRemaining: Boolean,
+    onToggleTimeMode: () -> Unit,
+    onEndWorkoutClick: () -> Unit,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
     onCyclePrimaryStat: () -> Unit,
@@ -655,6 +905,7 @@ private fun TabletRideLayout(
     modifier: Modifier = Modifier
 ) {
     val session = uiState.session
+    val activeWorkout = session.activeWorkout
     val units = uiState.preferences.unitSystem
 
     BoxWithConstraints(
@@ -668,88 +919,193 @@ private fun TabletRideLayout(
         )
 
         if (layoutConfig.isPortrait) {
-            val horizontalResistance = layoutConfig.horizontalResistance
-            val useScrollFallback = layoutConfig.useScrollFallback
-            val columnModifier = if (useScrollFallback) {
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            } else {
-                Modifier.fillMaxSize()
-            }
-
-            Column(
-                modifier = columnModifier,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier
+            if (activeWorkout == null) {
+                val horizontalResistance = layoutConfig.horizontalResistance
+                val useScrollFallback = layoutConfig.useScrollFallback
+                val columnModifier = if (useScrollFallback) {
+                    Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (useScrollFallback) {
-                                Modifier.height(140.dp)
-                            } else {
-                                Modifier.weight(0.20f)
-                            }
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    PrimaryStatCard(
-                        primaryStat = uiState.preferences.primaryStat,
-                        session = session,
-                        unitSystem = units,
-                        onCyclePrimaryStat = onCyclePrimaryStat,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    TimeStatCard(
-                        elapsedSeconds = session.elapsedSeconds,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
+                        .verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxSize()
                 }
 
-                ResistanceControlCard(
-                    targetResistance = session.targetResistance,
-                    reportedResistance = session.telemetry.resistance,
-                    enabled = controlsEnabled,
-                    horizontalControls = horizontalResistance,
-                    onStepResistance = onStepResistance,
-                    onSetResistance = onSetResistance,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (useScrollFallback) {
-                                Modifier.height(if (horizontalResistance) 236.dp else 360.dp)
-                            } else {
-                                Modifier.weight(0.46f)
-                            }
+                Column(
+                    modifier = columnModifier,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (useScrollFallback) {
+                                    Modifier.height(140.dp)
+                                } else {
+                                    Modifier.weight(0.20f)
+                                }
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        PrimaryStatCard(
+                            primaryStat = uiState.effectivePrimaryStat,
+                            session = session,
+                            unitSystem = units,
+                            onCyclePrimaryStat = onCyclePrimaryStat,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
-                )
-
-                FullStatsGrid(
-                    session = session,
-                    unitSystem = units,
-                    columns = 3,
-                    includeTime = false,
-                    excludedStat = uiState.preferences.primaryStat,
-                    fillRows = !useScrollFallback,
-                    controlsSlot = { slotModifier ->
-                        SessionControlsRow(
-                            timerStatus = session.timerStatus,
+                        TimeStatCard(
                             elapsedSeconds = session.elapsedSeconds,
-                            onTogglePause = onTogglePause,
-                            onResetSession = onResetSession,
-                            onRequestResetDialog = onRequestResetDialog,
-                            modifier = slotModifier
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
                         )
-                    },
-                    modifier = Modifier
+                    }
+
+                    ResistanceControlCard(
+                        targetResistance = session.targetResistance,
+                        reportedResistance = session.telemetry.resistance,
+                        enabled = controlsEnabled,
+                        horizontalControls = horizontalResistance,
+                        onStepResistance = onStepResistance,
+                        onSetResistance = onSetResistance,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (useScrollFallback) {
+                                    Modifier.height(if (horizontalResistance) 236.dp else 360.dp)
+                                } else {
+                                    Modifier.weight(0.46f)
+                                }
+                            )
+                    )
+
+                    FullStatsGrid(
+                        session = session,
+                        unitSystem = units,
+                        columns = 3,
+                        includeTime = false,
+                        excludedStat = uiState.effectivePrimaryStat,
+                        fillRows = !useScrollFallback,
+                        controlsSlot = { slotModifier ->
+                            SessionControlsRow(
+                                timerStatus = session.timerStatus,
+                                elapsedSeconds = session.elapsedSeconds,
+                                onTogglePause = onTogglePause,
+                                onResetSession = onResetSession,
+                                onRequestResetDialog = onRequestResetDialog,
+                                modifier = slotModifier
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (useScrollFallback) Modifier else Modifier.weight(0.34f))
+                    )
+                }
+            } else {
+                val useWorkoutScrollFallback = maxHeight < 760.dp
+                val columnModifier = if (useWorkoutScrollFallback) {
+                    Modifier
                         .fillMaxWidth()
-                        .then(if (useScrollFallback) Modifier else Modifier.weight(0.34f))
-                )
+                        .verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxSize()
+                }
+
+                Column(
+                    modifier = columnModifier,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (useWorkoutScrollFallback) {
+                                    Modifier.height(148.dp)
+                                } else {
+                                    Modifier.weight(0.18f)
+                                }
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        PrimaryStatCard(
+                            primaryStat = uiState.effectivePrimaryStat,
+                            session = session,
+                            unitSystem = units,
+                            onCyclePrimaryStat = onCyclePrimaryStat,
+                            cadenceTargetRange = activeWorkout.currentSegment.cadenceRange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        TimeStatCard(
+                            elapsedSeconds = session.elapsedSeconds,
+                            workoutRemainingSeconds = activeWorkout.workoutRemainingSeconds,
+                            showWorkoutRemaining = showWorkoutRemaining,
+                            onToggleTimeMode = onToggleTimeMode,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+
+                    ActiveWorkoutCard(
+                        activeWorkout = activeWorkout,
+                        onEndClick = onEndWorkoutClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (useWorkoutScrollFallback) {
+                                    Modifier.height(200.dp)
+                                } else {
+                                    Modifier.weight(0.28f)
+                                }
+                            )
+                    )
+
+                    ResistanceControlCard(
+                        targetResistance = session.targetResistance,
+                        reportedResistance = session.telemetry.resistance,
+                        enabled = controlsEnabled,
+                        horizontalControls = true,
+                        showSlider = false,
+                        plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
+                        onStepResistance = onStepResistance,
+                        onSetResistance = onSetResistance,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (useWorkoutScrollFallback) {
+                                    Modifier.height(152.dp)
+                                } else {
+                                    Modifier.weight(0.20f)
+                                }
+                            )
+                    )
+
+                    FullStatsGrid(
+                        session = session,
+                        unitSystem = units,
+                        columns = 3,
+                        includeTime = false,
+                        excludedStat = uiState.effectivePrimaryStat,
+                        fillRows = !useWorkoutScrollFallback,
+                        controlsSlot = { slotModifier ->
+                            SessionControlsRow(
+                                timerStatus = session.timerStatus,
+                                elapsedSeconds = session.elapsedSeconds,
+                                onTogglePause = onTogglePause,
+                                onResetSession = onResetSession,
+                                onRequestResetDialog = onRequestResetDialog,
+                                modifier = slotModifier
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (useWorkoutScrollFallback) Modifier else Modifier.weight(0.34f))
+                    )
+                }
             }
         } else {
             val useOuterScroll = layoutConfig.useScrollFallback
@@ -772,17 +1128,47 @@ private fun TabletRideLayout(
                     modifier = rowModifier,
                     horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    ResistanceControlCard(
-                        targetResistance = session.targetResistance,
-                        reportedResistance = session.telemetry.resistance,
-                        enabled = controlsEnabled,
-                        horizontalControls = layoutConfig.horizontalResistance,
-                        onStepResistance = onStepResistance,
-                        onSetResistance = onSetResistance,
-                        modifier = Modifier
-                            .weight(0.45f)
-                            .fillMaxHeight()
-                    )
+                    if (activeWorkout == null) {
+                        ResistanceControlCard(
+                            targetResistance = session.targetResistance,
+                            reportedResistance = session.telemetry.resistance,
+                            enabled = controlsEnabled,
+                            horizontalControls = layoutConfig.horizontalResistance,
+                            onStepResistance = onStepResistance,
+                            onSetResistance = onSetResistance,
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxHeight()
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.45f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            ActiveWorkoutCard(
+                                activeWorkout = activeWorkout,
+                                onEndClick = onEndWorkoutClick,
+                                modifier = Modifier
+                                    .weight(0.60f)
+                                    .fillMaxWidth()
+                            )
+                            ResistanceControlCard(
+                                targetResistance = session.targetResistance,
+                                reportedResistance = session.telemetry.resistance,
+                                enabled = controlsEnabled,
+                                horizontalControls = true,
+                                showSlider = false,
+                                plannedResistanceDelta = activeWorkout.displayedResistanceDelta,
+                                onStepResistance = onStepResistance,
+                                onSetResistance = onSetResistance,
+                                modifier = Modifier
+                                    .weight(0.40f)
+                                    .fillMaxWidth()
+                            )
+                        }
+                    }
 
                     Column(
                         modifier = Modifier
@@ -803,16 +1189,20 @@ private fun TabletRideLayout(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             PrimaryStatCard(
-                                primaryStat = uiState.preferences.primaryStat,
+                                primaryStat = uiState.effectivePrimaryStat,
                                 session = session,
                                 unitSystem = units,
                                 onCyclePrimaryStat = onCyclePrimaryStat,
+                                cadenceTargetRange = activeWorkout?.currentSegment?.cadenceRange,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                             )
                             TimeStatCard(
                                 elapsedSeconds = session.elapsedSeconds,
+                                workoutRemainingSeconds = activeWorkout?.workoutRemainingSeconds,
+                                showWorkoutRemaining = showWorkoutRemaining,
+                                onToggleTimeMode = if (activeWorkout != null) onToggleTimeMode else null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -825,7 +1215,7 @@ private fun TabletRideLayout(
                                 unitSystem = units,
                                 columns = 3,
                                 includeTime = false,
-                                excludedStat = uiState.preferences.primaryStat,
+                                excludedStat = uiState.effectivePrimaryStat,
                                 fillRows = false,
                                 controlsSlot = { slotModifier ->
                                     SessionControlsRow(
@@ -851,7 +1241,7 @@ private fun TabletRideLayout(
                                     unitSystem = units,
                                     columns = 3,
                                     includeTime = false,
-                                    excludedStat = uiState.preferences.primaryStat,
+                                    excludedStat = uiState.effectivePrimaryStat,
                                     fillRows = canFillRows,
                                     controlsSlot = { slotModifier ->
                                         SessionControlsRow(

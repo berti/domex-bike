@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,14 +65,16 @@ fun ResistanceControlCard(
     horizontalControls: Boolean,
     onStepResistance: (Int) -> Unit,
     onSetResistance: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSlider: Boolean = true,
+    plannedResistanceDelta: Int? = null
 ) {
     val minResistance = DomyosProtocol.MIN_RESISTANCE
     val maxResistance = DomyosProtocol.MAX_RESISTANCE
 
     var dragValue by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(enabled) {
-        if (!enabled) {
+    LaunchedEffect(enabled, showSlider) {
+        if (!enabled || !showSlider) {
             dragValue = null
         }
     }
@@ -83,6 +86,7 @@ fun ResistanceControlCard(
     val canIncrease = enabled && targetResistance < maxResistance
     val resistanceLabel = stringResource(R.string.label_resistance)
     val interactionSource = remember { MutableInteractionSource() }
+    val activeDelta = plannedResistanceDelta?.takeIf { it != 0 }
 
     val sliderColors = SliderDefaults.colors(
         thumbColor = MaterialTheme.colorScheme.primary,
@@ -109,13 +113,21 @@ fun ResistanceControlCard(
         ) {
             val hasBoundedHeight = constraints.hasBoundedHeight
             val cardMaxHeight = maxHeight
-            val tightVertical = horizontalControls || (hasBoundedHeight && cardMaxHeight < 300.dp)
+            val tightVertical = horizontalControls || !showSlider || (hasBoundedHeight && cardMaxHeight < 300.dp)
             val sizing = computeResistanceSizing(
                 cardWidthDp = maxWidth.value,
                 cardHeightDp = if (hasBoundedHeight) cardMaxHeight.value else 360f,
                 horizontalControls = horizontalControls,
-                fontScale = LocalDensity.current.fontScale
+                fontScale = LocalDensity.current.fontScale,
+                showSlider = showSlider
             )
+            val buttonWeight = if (showSlider) 0.31f else 0.27f
+            val centerWeight = if (showSlider) 0.38f else 0.46f
+            val readoutFontSizeSp = if (activeDelta != null && horizontalControls) {
+                sizing.readoutSp * 0.72f
+            } else {
+                sizing.readoutSp
+            }
 
             Column(
                 modifier = Modifier
@@ -153,9 +165,9 @@ fun ResistanceControlCard(
                         val stepButtonHeightModifier = if (hasBoundedHeight) {
                             Modifier
                                 .fillMaxHeight()
-                                .heightIn(min = 96.dp)
+                                .heightIn(min = if (showSlider) 96.dp else 56.dp)
                         } else {
-                            Modifier.height(112.dp)
+                            Modifier.height(if (showSlider) 112.dp else 88.dp)
                         }
                         ResistanceStepButton(
                             isIncrease = false,
@@ -163,19 +175,20 @@ fun ResistanceControlCard(
                             iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(-1) },
                             modifier = Modifier
-                                .weight(0.31f)
+                                .weight(buttonWeight)
                                 .then(stepButtonHeightModifier)
                         )
 
                         Column(
-                            modifier = Modifier.weight(0.38f),
+                            modifier = Modifier.weight(centerWeight),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             ResistanceReadout(
                                 level = displayedLevel,
                                 enabled = enabled,
-                                fontSizeSp = sizing.readoutSp
+                                fontSizeSp = readoutFontSizeSp,
+                                delta = activeDelta
                             )
                             AdjustingHintSlot(
                                 showHint = showAdjustingHint,
@@ -193,7 +206,7 @@ fun ResistanceControlCard(
                             iconSizeDp = sizing.iconDp,
                             onClick = { onStepResistance(1) },
                             modifier = Modifier
-                                .weight(0.31f)
+                                .weight(buttonWeight)
                                 .then(stepButtonHeightModifier)
                         )
                     }
@@ -208,7 +221,8 @@ fun ResistanceControlCard(
                         ResistanceReadout(
                             level = displayedLevel,
                             enabled = enabled,
-                            fontSizeSp = sizing.readoutSp
+                            fontSizeSp = readoutFontSizeSp,
+                            delta = activeDelta
                         )
                         AdjustingHintSlot(
                             showHint = showAdjustingHint,
@@ -256,70 +270,72 @@ fun ResistanceControlCard(
                     }
                 }
 
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Slider(
-                        value = dragValue ?: targetResistance.toFloat(),
-                        onValueChange = { raw -> dragValue = raw },
-                        onValueChangeFinished = {
-                            val selected = dragValue?.roundToInt()
-                                ?.coerceIn(minResistance, maxResistance)
-                            dragValue = null
-                            if (selected != null) {
-                                onSetResistance(selected)
-                            }
-                        },
-                        valueRange = minResistance.toFloat()..maxResistance.toFloat(),
-                        steps = RESISTANCE_STEPS,
-                        enabled = enabled,
-                        interactionSource = interactionSource,
-                        colors = sliderColors,
-                        thumb = {
-                            SliderDefaults.Thumb(
-                                interactionSource = interactionSource,
-                                colors = sliderColors,
-                                enabled = enabled,
-                                thumbSize = DpSize(width = 28.dp, height = 38.dp)
-                            )
-                        },
-                        track = { sliderState ->
-                            SliderDefaults.Track(
-                                sliderState = sliderState,
-                                modifier = Modifier.height(14.dp),
-                                colors = sliderColors,
-                                enabled = enabled
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics {
-                                contentDescription = resistanceLabel
-                            }
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                if (showSlider) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            text = minResistance.toString(),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = sizing.endLabelSp.sp,
-                                lineHeight = (sizing.endLabelSp * 1.25f).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Slider(
+                            value = dragValue ?: targetResistance.toFloat(),
+                            onValueChange = { raw -> dragValue = raw },
+                            onValueChangeFinished = {
+                                val selected = dragValue?.roundToInt()
+                                    ?.coerceIn(minResistance, maxResistance)
+                                dragValue = null
+                                if (selected != null) {
+                                    onSetResistance(selected)
+                                }
+                            },
+                            valueRange = minResistance.toFloat()..maxResistance.toFloat(),
+                            steps = RESISTANCE_STEPS,
+                            enabled = enabled,
+                            interactionSource = interactionSource,
+                            colors = sliderColors,
+                            thumb = {
+                                SliderDefaults.Thumb(
+                                    interactionSource = interactionSource,
+                                    colors = sliderColors,
+                                    enabled = enabled,
+                                    thumbSize = DpSize(width = 28.dp, height = 38.dp)
+                                )
+                            },
+                            track = { sliderState ->
+                                SliderDefaults.Track(
+                                    sliderState = sliderState,
+                                    modifier = Modifier.height(14.dp),
+                                    colors = sliderColors,
+                                    enabled = enabled
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics {
+                                    contentDescription = resistanceLabel
+                                }
                         )
-                        Text(
-                            text = maxResistance.toString(),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = sizing.endLabelSp.sp,
-                                lineHeight = (sizing.endLabelSp * 1.25f).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = minResistance.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = sizing.endLabelSp.sp,
+                                    lineHeight = (sizing.endLabelSp * 1.25f).sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = maxResistance.toString(),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = sizing.endLabelSp.sp,
+                                    lineHeight = (sizing.endLabelSp * 1.25f).sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -337,25 +353,51 @@ private fun Modifier.weightOrWrapPadding(compact: Boolean): Modifier =
 private fun ResistanceReadout(
     level: Int,
     enabled: Boolean,
-    fontSizeSp: Float
+    fontSizeSp: Float,
+    delta: Int? = null
 ) {
-    Text(
-        text = level.toString(),
-        style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp * 1.04f).sp,
-            fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum"
-        ),
-        color = if (enabled) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        },
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        softWrap = false
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = level.toString(),
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp * 1.04f).sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+        )
+        if (delta != null && delta != 0) {
+            val deltaLabel = if (delta > 0) "+$delta" else delta.toString()
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.alpha(if (enabled) 1f else 0.55f)
+            ) {
+                Text(
+                    text = deltaLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable

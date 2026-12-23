@@ -38,10 +38,14 @@ import com.domex.bike.ui.RideServiceActions
 import com.domex.bike.ui.RideViewModel
 import com.domex.bike.ui.components.PermissionHelper
 import com.domex.bike.ui.connect.ConnectScreen
+import com.domex.bike.ui.ride.RideLayoutMode
 import com.domex.bike.ui.ride.RideScreen
 import com.domex.bike.ui.ride.resolveRideLayoutMode
 import com.domex.bike.ui.settings.SettingsScreen
 import com.domex.bike.ui.theme.DomexBikeTheme
+import com.domex.bike.ui.workout.WorkoutPickerScreen
+import com.domex.bike.ui.workout.WorkoutSummaryDialog
+import com.domex.bike.workout.WorkoutPlan
 
 class MainActivity : AppCompatActivity() {
 
@@ -133,10 +137,17 @@ class MainActivity : AppCompatActivity() {
                     onResetSession = viewModel::resetSession,
                     onOpenSettings = viewModel::openSettings,
                     onCloseSettings = viewModel::closeSettings,
+                    onOpenWorkoutPicker = viewModel::openWorkoutPicker,
+                    onCloseWorkoutPicker = viewModel::closeWorkoutPicker,
+                    onStartWorkout = viewModel::startWorkout,
+                    onEndWorkout = viewModel::endWorkout,
+                    onDismissWorkoutSummary = viewModel::dismissWorkoutSummary,
                     onSelectTheme = viewModel::setThemeMode,
                     onSelectUnitSystem = viewModel::setUnitSystem,
                     onSelectPrimaryStat = viewModel::setPrimaryStat,
                     onSelectAutoDisconnectTimeout = viewModel::setAutoDisconnectTimeout,
+                    onSetWorkoutSoundCuesEnabled = viewModel::setWorkoutSoundCuesEnabled,
+                    onSetWorkoutVibrationCuesEnabled = viewModel::setWorkoutVibrationCuesEnabled,
                     onDismissDisconnectNotice = viewModel::dismissDisconnectNotice,
                     onClearLogs = viewModel::clearLogs,
                     onSetDemoPedaling = viewModel::setDemoPedaling,
@@ -358,10 +369,17 @@ private fun DomexBikeShell(
     onResetSession: () -> Unit,
     onOpenSettings: () -> Unit,
     onCloseSettings: () -> Unit,
+    onOpenWorkoutPicker: () -> Unit,
+    onCloseWorkoutPicker: () -> Unit,
+    onStartWorkout: (WorkoutPlan) -> Unit,
+    onEndWorkout: () -> Unit,
+    onDismissWorkoutSummary: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectUnitSystem: (UnitSystem) -> Unit,
     onSelectPrimaryStat: (PrimaryStat) -> Unit,
     onSelectAutoDisconnectTimeout: (AutoDisconnectTimeout) -> Unit,
+    onSetWorkoutSoundCuesEnabled: (Boolean) -> Unit,
+    onSetWorkoutVibrationCuesEnabled: (Boolean) -> Unit,
     onDismissDisconnectNotice: () -> Unit,
     onClearLogs: () -> Unit,
     onSetDemoPedaling: (Boolean) -> Unit,
@@ -374,6 +392,10 @@ private fun DomexBikeShell(
     val connectionState = uiState.session.connectionState
     val isInRide = connectionState is ConnectionState.Connected ||
         connectionState is ConnectionState.Reconnecting
+    val layoutMode = resolveRideLayoutMode(
+        widthSizeClass = windowSizeClass.widthSizeClass,
+        heightSizeClass = windowSizeClass.heightSizeClass
+    )
     LaunchedEffect(isInRide) {
         if (!isInRide) {
             ridePage = 0
@@ -389,6 +411,8 @@ private fun DomexBikeShell(
             onSelectUnitSystem = onSelectUnitSystem,
             onSelectPrimaryStat = onSelectPrimaryStat,
             onSelectAutoDisconnectTimeout = onSelectAutoDisconnectTimeout,
+            onSetWorkoutSoundCuesEnabled = onSetWorkoutSoundCuesEnabled,
+            onSetWorkoutVibrationCuesEnabled = onSetWorkoutVibrationCuesEnabled,
             onClearLogs = onClearLogs,
             onSetDemoPedaling = onSetDemoPedaling,
             onEmitDemoConsoleButton = onEmitDemoConsoleButton,
@@ -397,13 +421,21 @@ private fun DomexBikeShell(
         return
     }
 
+    if (uiState.showWorkoutPicker && isInRide) {
+        WorkoutPickerScreen(
+            isTablet = layoutMode == RideLayoutMode.TABLET,
+            controlsEnabled = connectionState is ConnectionState.Connected,
+            activeWorkout = uiState.session.activeWorkout,
+            onClose = onCloseWorkoutPicker,
+            onStartWorkout = onStartWorkout
+        )
+        return
+    }
+
     if (isInRide) {
         RideScreen(
             uiState = uiState,
-            layoutMode = resolveRideLayoutMode(
-                widthSizeClass = windowSizeClass.widthSizeClass,
-                heightSizeClass = windowSizeClass.heightSizeClass
-            ),
+            layoutMode = layoutMode,
             ridePage = ridePage,
             onRidePageChange = { ridePage = it },
             showResetDialog = showResetDialog,
@@ -414,6 +446,8 @@ private fun DomexBikeShell(
             onTogglePause = onTogglePause,
             onResetSession = onResetSession,
             onOpenSettings = onOpenSettings,
+            onOpenWorkoutPicker = onOpenWorkoutPicker,
+            onEndWorkout = onEndWorkout,
             onDisconnect = onDisconnect
         )
     } else {
@@ -430,6 +464,19 @@ private fun DomexBikeShell(
             onRetry = onRetry,
             onDismissDisconnectNotice = onDismissDisconnectNotice,
             onOpenSettings = onOpenSettings
+        )
+    }
+
+    val completedSummary = uiState.session.completedWorkoutSummary
+    if (completedSummary != null) {
+        WorkoutSummaryDialog(
+            summary = completedSummary,
+            unitSystem = uiState.preferences.unitSystem,
+            onNewWorkout = {
+                onDismissWorkoutSummary()
+                onOpenWorkoutPicker()
+            },
+            onDismiss = onDismissWorkoutSummary
         )
     }
 }

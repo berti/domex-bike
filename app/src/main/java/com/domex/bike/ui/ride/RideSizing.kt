@@ -106,7 +106,8 @@ internal fun computeResistanceSizing(
     cardWidthDp: Float,
     cardHeightDp: Float,
     horizontalControls: Boolean,
-    fontScale: Float
+    fontScale: Float,
+    showSlider: Boolean = true
 ): ResistanceSizing {
     val safeWidth = cardWidthDp.coerceAtLeast(1f)
     val safeHeight = cardHeightDp.coerceAtLeast(1f)
@@ -115,32 +116,38 @@ internal fun computeResistanceSizing(
     val labelTargetDp = if (horizontalControls) 13f else 14f
     val labelSp = (labelTargetDp / safeFontScale).coerceAtLeast(10f / safeFontScale)
     val hintSp = (12f / safeFontScale).coerceAtLeast(9f / safeFontScale)
-    val hintHeightDp = 20f
+    val hintHeightDp = if (showSlider) 20f else 18f
     val endLabelSp = (12f / safeFontScale).coerceAtLeast(9f / safeFontScale)
 
-    val tightVertical = horizontalControls || safeHeight < 300f
+    val tightVertical = horizontalControls || !showSlider || safeHeight < 300f
     val verticalPaddingTotal = if (horizontalControls) 24f else 36f
     val gapDp = if (tightVertical) 8f else 12f
     val labelLineHeightDp = labelSp * safeFontScale * 1.25f
     val endLabelLineHeightDp = endLabelSp * safeFontScale * 1.25f
-    val sliderBlockDp = 48f + 2f + endLabelLineHeightDp
+    val sliderBlockDp = if (showSlider) 48f + 2f + endLabelLineHeightDp else 0f
 
     val readoutDp: Float
     val iconDp: Float
     if (horizontalControls) {
-        val reservedChromeDp = verticalPaddingTotal + 2f * gapDp + labelLineHeightDp + sliderBlockDp
-        val middleRowH = (safeHeight - reservedChromeDp).coerceAtLeast(56f)
+        val gapCount = if (showSlider) 2f else 1f
+        val reservedChromeDp = verticalPaddingTotal + gapCount * gapDp + labelLineHeightDp + sliderBlockDp
+        val middleRowH = (safeHeight - reservedChromeDp).coerceAtLeast(48f)
         val innerRowW = (safeWidth - 32f - 20f).coerceAtLeast(120f)
-        val centerW = (innerRowW * 0.38f).coerceAtLeast(48f)
-        val buttonW = (innerRowW * 0.31f).coerceAtLeast(48f)
-        val maxByHeightDp = ((middleRowH - hintHeightDp).coerceAtLeast(28f) / 1.04f) * 0.92f
+        val centerFraction = if (showSlider) 0.38f else 0.46f
+        val buttonFraction = if (showSlider) 0.31f else 0.27f
+        val centerW = (innerRowW * centerFraction).coerceAtLeast(48f)
+        val buttonW = (innerRowW * buttonFraction).coerceAtLeast(48f)
+        val maxByHeightDp = ((middleRowH - hintHeightDp).coerceAtLeast(24f) / 1.04f) * 0.92f
+        val minReadoutDp = if (showSlider) 28f else 24f
+        val minIconDp = if (showSlider) 44f else 28f
         readoutDp = minOf(
             centerW * 0.90f / RESISTANCE_TWO_DIGIT_EM,
             maxByHeightDp
-        ).coerceIn(28f, 128f)
-        iconDp = (minOf(buttonW, middleRowH) * 0.48f).coerceIn(44f, 84f)
+        ).coerceIn(minReadoutDp, 128f)
+        iconDp = (minOf(buttonW, middleRowH) * 0.48f).coerceIn(minIconDp, 84f)
     } else {
-        val reservedChromeDp = verticalPaddingTotal + 3f * gapDp + labelLineHeightDp + sliderBlockDp
+        val gapCount = if (showSlider) 3f else 2f
+        val reservedChromeDp = verticalPaddingTotal + gapCount * gapDp + labelLineHeightDp + sliderBlockDp
         val interiorH = (safeHeight - reservedChromeDp).coerceAtLeast(80f)
         val readoutBandH = interiorH * 0.42f
         val buttonBandH = interiorH * 0.58f

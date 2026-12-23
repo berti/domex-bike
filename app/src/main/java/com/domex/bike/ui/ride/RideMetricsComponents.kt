@@ -104,11 +104,14 @@ fun PrimaryStatCard(
     session: RideSessionState,
     unitSystem: UnitSystem,
     onCyclePrimaryStat: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cadenceTargetRange: IntRange? = null,
+    wideLayout: Boolean = false
 ) {
     val stat = statDisplayFor(primaryStat, session, unitSystem)
     val tapHint = stringResource(R.string.hint_tap_to_cycle)
     val unitText = stat.unitRes?.let { stringResource(it) }
+    val showZoneBar = primaryStat == PrimaryStat.CADENCE && cadenceTargetRange != null
 
     Card(
         onClick = onCyclePrimaryStat,
@@ -125,10 +128,23 @@ fun PrimaryStatCard(
         }
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val fontScale = LocalDensity.current.fontScale
+            val compactZone = maxHeight < 155.dp
+            val effectiveCardWidthDp = if (showZoneBar && wideLayout) {
+                maxWidth.value * 0.52f
+            } else {
+                maxWidth.value
+            }
+            val effectiveCardHeightDp = if (showZoneBar && !wideLayout) {
+                val reserveDp = if (compactZone) 34f else 42f
+                (maxHeight.value - reserveDp).coerceAtLeast(48f)
+            } else {
+                maxHeight.value
+            }
             val sizing = computeStatTextSizing(
-                cardWidthDp = maxWidth.value,
-                cardHeightDp = maxHeight.value,
-                fontScale = LocalDensity.current.fontScale,
+                cardWidthDp = effectiveCardWidthDp,
+                cardHeightDp = effectiveCardHeightDp,
+                fontScale = fontScale,
                 valueText = stat.value,
                 unitText = unitText,
                 emphasized = true
@@ -166,42 +182,53 @@ fun PrimaryStatCard(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
+                if (showZoneBar && wideLayout) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = stat.value,
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = sizing.valueSp.sp,
-                                lineHeight = (sizing.valueSp * 1.04f).sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.alignByBaseline()
-                        )
-                        if (unitText != null) {
-                            Text(
-                                text = unitText,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = sizing.unitSp.sp,
-                                    lineHeight = (sizing.unitSp * 1.15f).sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.alignByBaseline()
+                        Box(
+                            modifier = Modifier.weight(0.52f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            PrimaryStatReadoutRow(
+                                value = stat.value,
+                                unitText = unitText,
+                                sizing = sizing
                             )
                         }
+                        CadenceZoneBar(
+                            cadenceRpm = session.telemetry.cadenceRpm,
+                            targetRange = cadenceTargetRange,
+                            compact = true,
+                            modifier = Modifier.weight(0.48f)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        PrimaryStatReadoutRow(
+                            value = stat.value,
+                            unitText = unitText,
+                            sizing = sizing
+                        )
+                    }
+                    if (showZoneBar) {
+                        CadenceZoneBar(
+                            cadenceRpm = session.telemetry.cadenceRpm,
+                            targetRange = cadenceTargetRange,
+                            compact = compactZone,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp)
+                        )
                     }
                 }
             }
@@ -210,24 +237,88 @@ fun PrimaryStatCard(
 }
 
 @Composable
+private fun PrimaryStatReadoutRow(
+    value: String,
+    unitText: String?,
+    sizing: StatTextSizing
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.displayMedium.copy(
+                fontSize = sizing.valueSp.sp,
+                lineHeight = (sizing.valueSp * 1.04f).sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alignByBaseline()
+        )
+        if (unitText != null) {
+            Text(
+                text = unitText,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = sizing.unitSp.sp,
+                    lineHeight = (sizing.unitSp * 1.15f).sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.alignByBaseline()
+            )
+        }
+    }
+}
+
+@Composable
 fun TimeStatCard(
     elapsedSeconds: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    workoutRemainingSeconds: Int? = null,
+    showWorkoutRemaining: Boolean = true,
+    onToggleTimeMode: (() -> Unit)? = null
 ) {
-    val formatted = UnitFormatter.formatElapsed(elapsedSeconds)
+    val isWorkoutMode = workoutRemainingSeconds != null
+    val displayWorkoutRemaining = isWorkoutMode && showWorkoutRemaining
+    val formatted = if (displayWorkoutRemaining) {
+        UnitFormatter.formatElapsed(workoutRemainingSeconds!!)
+    } else {
+        UnitFormatter.formatElapsed(elapsedSeconds)
+    }
+    val headerText = when {
+        displayWorkoutRemaining -> stringResource(R.string.workout_time_left_label).uppercase()
+        isWorkoutMode -> stringResource(R.string.workout_ride_total_label).uppercase()
+        else -> stringResource(R.string.stat_total_time).uppercase()
+    }
+    val subtitleText = if (isWorkoutMode) {
+        if (showWorkoutRemaining) {
+            "${stringResource(R.string.workout_ride_total_label)} ${UnitFormatter.formatElapsed(elapsedSeconds)}"
+        } else {
+            stringResource(
+                R.string.workout_countdown_left,
+                UnitFormatter.formatElapsed(workoutRemainingSeconds!!)
+            )
+        }
+    } else {
+        null
+    }
+    val tapHint = stringResource(R.string.hint_tap_to_cycle)
 
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ),
-        modifier = modifier
-    ) {
+    val cardContent: @Composable () -> Unit = {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val effectiveHeightDp = if (subtitleText != null) {
+                (maxHeight.value - 20f).coerceAtLeast(48f)
+            } else {
+                maxHeight.value
+            }
             val sizing = computeStatTextSizing(
                 cardWidthDp = maxWidth.value,
-                cardHeightDp = maxHeight.value,
+                cardHeightDp = effectiveHeightDp,
                 fontScale = LocalDensity.current.fontScale,
                 valueText = formatted,
                 unitText = null,
@@ -242,16 +333,31 @@ fun TimeStatCard(
                         vertical = sizing.verticalPaddingDp.dp
                     )
             ) {
-                Text(
-                    text = stringResource(R.string.stat_total_time).uppercase(),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = sizing.titleSp.sp,
-                        lineHeight = (sizing.titleSp * 1.25f).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = headerText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = sizing.titleSp.sp,
+                            lineHeight = (sizing.titleSp * 1.25f).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isWorkoutMode) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapHoriz,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -272,7 +378,50 @@ fun TimeStatCard(
                         softWrap = false
                     )
                 }
+
+                if (subtitleText != null) {
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+        }
+    }
+
+    if (isWorkoutMode && onToggleTimeMode != null) {
+        Card(
+            onClick = onToggleTimeMode,
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = modifier.semantics {
+                onClick(label = tapHint) {
+                    onToggleTimeMode()
+                    true
+                }
+            }
+        ) {
+            cardContent()
+        }
+    } else {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = modifier
+        ) {
+            cardContent()
         }
     }
 }
@@ -544,15 +693,21 @@ fun SessionControlsRow(
 @Composable
 internal fun ResetSessionDialog(
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isWorkoutActive: Boolean = false
 ) {
+    val messageRes = if (isWorkoutActive) {
+        R.string.dialog_reset_workout_message
+    } else {
+        R.string.dialog_reset_message
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(text = stringResource(R.string.dialog_reset_title))
         },
         text = {
-            Text(text = stringResource(R.string.dialog_reset_message))
+            Text(text = stringResource(messageRes))
         },
         confirmButton = {
             Button(
@@ -568,6 +723,38 @@ internal fun ResetSessionDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(text = stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+internal fun EndWorkoutDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = stringResource(R.string.dialog_end_workout_title))
+        },
+        text = {
+            Text(text = stringResource(R.string.dialog_end_workout_message))
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(text = stringResource(R.string.action_end_workout))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_keep_riding))
             }
         }
     )
