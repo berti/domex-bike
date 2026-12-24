@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -150,6 +151,9 @@ fun RideScreen(
                     }
                 },
                 actions = {
+                    val topBarTextButtonColors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onBackground
+                    )
                     if (layoutMode == RideLayoutMode.PORTRAIT_PHONE) {
                         IconButton(onClick = onOpenWorkoutPicker) {
                             Icon(
@@ -157,17 +161,43 @@ fun RideScreen(
                                 contentDescription = stringResource(R.string.action_workouts)
                             )
                         }
+                        IconButton(onClick = onDisconnect) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = stringResource(R.string.action_disconnect)
+                            )
+                        }
                     } else {
-                        TextButton(onClick = onOpenWorkoutPicker) {
+                        TextButton(
+                            onClick = onOpenWorkoutPicker,
+                            colors = topBarTextButtonColors
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.FitnessCenter,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.action_workouts),
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(
+                            onClick = onDisconnect,
+                            colors = topBarTextButtonColors
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LinkOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_disconnect),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -176,27 +206,6 @@ fun RideScreen(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.action_settings)
                         )
-                    }
-                    if (layoutMode == RideLayoutMode.PORTRAIT_PHONE) {
-                        IconButton(onClick = onDisconnect) {
-                            Icon(
-                                imageVector = Icons.Rounded.LinkOff,
-                                contentDescription = stringResource(R.string.action_disconnect)
-                            )
-                        }
-                    } else {
-                        TextButton(onClick = onDisconnect) {
-                            Icon(
-                                imageVector = Icons.Rounded.LinkOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.action_disconnect),
-                                maxLines = 1
-                            )
-                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
